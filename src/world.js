@@ -17,6 +17,7 @@ export class Table {
     this.revision = 0
     this.items = new Map()
     this.hands = new Map()
+    this.deleted = new Map()
     this.world = new R.World({ x: 0, y: -14, z: 0 })
     this.world.numSolverIterations = 6
     for (const [x, y, z, w, h, b] of [
@@ -31,6 +32,7 @@ export class Table {
     this.reset()
   }
   reset(empty = false) {
+    this.deleted.clear()
     for (const id of this.items.keys()) this.remove(id)
     if (!empty) for (const [d, x, z, yaw] of examples()) this.add(d, x, z, yaw, true)
   }
@@ -111,7 +113,26 @@ export class Table {
     delete hand.item.held
     hand.item.body.setAngularDamping(1.08)
   }
+  // Only the host stores undo records. A client can restore its own most recent
+  // deletion, but cannot choose another player's object or supply a pose.
+  forget(user) {
+    this.release(user)
+    this.deleted.delete(user)
+  }
   act(user, m) {
+    if (m?.type === 'restore') {
+      const history = this.deleted.get(user)
+      const entry = history?.at(-1)
+      check(entry, 'Nothing to restore.')
+      const id = this.add(entry.d, entry.position.x, entry.position.z)
+      const { body } = this.items.get(id)
+      body.setRotation(entry.rotation, true)
+      body.setTranslation(entry.position, true)
+      if (entry.pinned) body.setBodyType(R.RigidBodyType.Fixed, true)
+      history.pop()
+      if (!history.length) this.deleted.delete(user)
+      return id
+    }
     if (m?.type === 'release') {
       this.release(user)
       return
@@ -133,7 +154,18 @@ export class Table {
       return this.add(item.d, p.x + (p.x > 5 ? -1 : 1) * item.size.x, p.z + 0.4)
     }
     check(!item.held || item.held === user, 'Someone is holding this object.')
-    if (m.type === 'delete') return this.remove(id)
+    if (m.type === 'delete') {
+      const history = this.deleted.get(user) || []
+      history.push({
+        d: item.d,
+        position: body.translation(),
+        rotation: body.rotation(),
+        pinned: body.isFixed(),
+      })
+      if (history.length > 20) history.shift()
+      this.deleted.set(user, history)
+      return this.remove(id)
+    }
     if (m.type === 'pin') {
       this.release(user)
       const pinned = body.isFixed()
@@ -151,8 +183,7 @@ export class Table {
     if (m.type === 'move' && item.held === user && coords(m.p, 3)) {
       const [x, y, z] = m.p
       this.hands.get(user).target.set(clamp(x, -10, 10), clamp(y, 0.06, 10), clamp(z, -10, 10))
-    }
-    if (m.type === 'turn' && !body.isFixed() && coords(m.axis, 3)) {
+      if (!coords(m.axis, 3)) return
       const axis = new Vector3(...m.axis)
       const rot = new Quaternion().setFromAxisAngle(
         axis.clone().normalize(),

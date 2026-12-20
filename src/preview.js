@@ -55,6 +55,7 @@ export class Preview {
     this.pitch = 0.85
     this.yaw = 0.27
     this.zoom = 1
+    this.reference = null
   }
   clear() {
     if (this.mesh) {
@@ -79,6 +80,17 @@ export class Preview {
       this.mesh = null
     }
     this.clear()
+    // The physics mesh is centered on its changing bounds. Restore sheet coordinates
+    // relative to one fixed frame so the base stays put as the flap swings.
+    if (
+      this.paper !== d.paper ||
+      this.stand !== d.stand ||
+      this.model?.scale !== model.scale ||
+      this.base !== d.base
+    )
+      this.reference = null
+    this.base = d.base
+    this.stand = d.stand
     this.model = model
     this.paper = d.paper
     this.ink = d.ink
@@ -90,7 +102,7 @@ export class Preview {
         new T.CylinderGeometry(0.023, 0.023, a.distanceTo(b), 8),
         new T.MeshBasicMaterial({ color: 0xffb329, depthTest: false }),
       )
-      bar.position.copy(a).lerp(b, 0.5)
+      bar.userData.midpoint = a.clone().lerp(b, 0.5)
       bar.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize())
       bar.renderOrder = 4
       this.lines.push(bar)
@@ -107,7 +119,10 @@ export class Preview {
     if (s.x !== w || s.y !== h) this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
-    const size = this.model.size
+    this.reference ??= { center: this.model.center, size: this.model.size }
+    this.mesh.position.subVectors(this.model.center, this.reference.center)
+    for (const bar of this.lines) bar.position.copy(this.mesh.position).add(bar.userData.midpoint)
+    const size = this.reference.size
     const r = Math.max(size.length() * 0.94, size.y * 1.45, size.x / this.camera.aspect) * 1.95 * this.zoom
     this.camera.position.setFromSphericalCoords(r, Math.PI / 2 - this.pitch, this.yaw)
     this.camera.lookAt(0, 0, 0)

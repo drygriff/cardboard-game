@@ -7,9 +7,9 @@ A 3D cardboard sandbox for one to four players. It opens on a solo worktable. Al
 ## Make a piece
 
 1. Click **Create** or press **C**. Sketch a closed outline with Freehand or choose Polygon, Rectangle or Ellipse. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape.
-2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. The pattern grid has optional snapping. Hold Shift to constrain lines to 45° steps or make circles and squares.
-3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**.
-4. Open **Fold**. Drag the preview to orbit, then use a slider or type a signed angle in degrees. The selected crease glows yellow. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
+2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. Choose Square, Triangular or Hexagonal beside **Snap** to draw on grid vertices. Toggle **Snap** to draw freely. Shift constrains lines to 45° steps on a square grid and makes circles and squares.
+3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**. Swipe across several creases with **Erase folds**, or use **Clear all creases**. One undo brings them all back.
+4. Open **Fold**. Drag the preview to orbit, then use a slider or type a signed angle in degrees. The selected crease glows yellow. The preview holds its position as you fold. Use the reset view button to frame the new shape. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
 5. Set the size and optionally **Stand upright**. Click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
 
 Use the save icon to keep designs in this browser and the folder icon to reopen them. Save before closing an edit you want to keep. Tables are session-only. A new unfinished sheet stays available through Create until placed or the page is reloaded.
@@ -20,18 +20,21 @@ Use the save icon to keep designs in this browser and the folder icon to reopen 
 | --- | --- |
 | Left drag on a piece | Lift and move. Release while moving to throw |
 | Scroll while holding | Raise or lower |
-| Click, then R or T | Rotate or tip by 22.5° |
+| Hold R while grabbing | Move the mouse to rotate the piece in place |
+| Hold Shift while grabbing | Move left, right, up or down in a vertical plane facing the camera |
+| 2, 3, 4, 5 while grabbing | Immediately pin, copy, edit or delete the grabbed piece |
+| Ctrl/Cmd + Z on the table | Restore your last deletion, including its pose and pin state. Each player can undo up to 20 deletions until leaving or resetting the table |
 | F, Delete | Toggle pin or remove selected piece |
 | 1–5 | Grab, Pin, Copy, Edit, Delete |
 | C, E | Create or edit selected piece |
 | Right drag or drag empty space | Orbit |
-| Shift + drag or middle drag | Pan |
+| Shift + drag empty space or middle drag | Pan |
 | Scroll, H | Zoom or reset camera |
 | Touch | Drag to grab or orbit. Pinch to zoom and slide two fingers to pan |
 | Ctrl/Cmd + Z, Shift + Ctrl/Cmd + Z | Undo or redo in the editor |
 | Enter, Esc | Finish a polygon, cancel a stroke or close the editor |
 
-The pencil, ruler, tape and small offcuts decorate the mat. Use Settings to clear the playable objects or bring back the starter scene.
+The pencil, ruler and tape sit outside the play area. Small cardboard offcuts decorate the mat. Use Settings to clear the playable objects or bring back the starter scene.
 
 ## Play with friends
 

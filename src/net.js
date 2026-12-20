@@ -139,7 +139,7 @@ export class Room {
     if (c?.open) c.send(msg)
   }
   send(table, players, frame) {
-    for (const c of this.peers.values()) {
+    for (const [user, c] of this.peers) {
       if (!c.open || c.dataChannel.bufferedAmount > 100000) continue
       // Data channels are ordered. Ship each design once and keep frequent poses small.
       const added = [],
@@ -152,7 +152,7 @@ export class Room {
         c.known = current
         c.rev = table.revision
       }
-      c.send({ frame, players, added })
+      c.send({ frame, players, added, canRestore: table.deleted.has(user) })
     }
   }
   fail(reason) {

@@ -79,7 +79,6 @@ try {
   await p.waitForFunction(() => document.querySelector('#selection b').textContent.includes('Pinned'))
   await p.keyboard.press('f')
   await p.waitForFunction(() => !document.querySelector('#selection b').textContent.includes('Pinned'))
-  await p.keyboard.press('t')
   await p.keyboard.press('Delete')
   await count(p, 5)
   await p.setViewportSize({ width: 390, height: 844 })

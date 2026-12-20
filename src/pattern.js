@@ -324,5 +324,5 @@ export function compile(d) {
   for (const group of hinges)
     for (const h of group)
       h.line = [h.start, h.stop].map((v) => vec(v).applyMatrix4(h.p.m).multiplyScalar(scale).sub(center))
-  return { panels, hinges, size: bounds.getSize(new Vector3()), thickness, scale }
+  return { panels, hinges, center, size: bounds.getSize(new Vector3()), thickness, scale }
 }

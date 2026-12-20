@@ -3,6 +3,7 @@ import { Preview } from './preview.js'
 import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, compile } from './pattern.js'
 import { paperCanvas, drawInk } from './material.js'
 
+import { drawGrid, nearest, touchesCrease } from './grid.js'
 const tools = {
   free: ['Freehand', 'Drag a loop to cut a custom shape. Release to close it.'],
   line: ['Line cut', 'Drag to cut a straight slit. Go past both edges to split a piece.'],
@@ -13,6 +14,7 @@ const tools = {
     'Crease',
     'Drag across a flap. The crease extends to its edges. Drag an end to adjust it, then open Fold.',
   ],
+  erase: ['Erase folds', 'Click a crease or swipe through several. Undo restores the whole stroke.'],
   ink: ['Draw', 'Draw with a marker or fill a panel between creases.'],
   base: ['Base', 'Click a panel to keep it still when folding.'],
   delete: ['Discard', 'Click a loose piece to remove it.'],
@@ -62,7 +64,7 @@ const html = `
    )
    .join('')}</aside>
  <div class="flat"><canvas id="pattern" aria-label="Cutting area"></canvas>
- <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button></div>
+ <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button><select id="gridKind" aria-label="Grid shape" title="Grid shape"><option value="square">Square</option><option value="triangle">Triangular</option><option value="hex">Hexagonal</option></select></div>
  <div class="hint"></div></div>
  <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas><div>Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
  <aside class="properties">
@@ -79,6 +81,7 @@ const html = `
  ])}<div class="swatches">${palette.map((c) => '<button data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>').join('')}<input type="color" aria-label="Custom ink" value="#cf64b5" id="custom"></div></div>
  <label id="weight">Width <input type="range" min="2" max="100" value="14"><output></output></label>
  <p id="details"></p>
+ <button class="plain" data-cmd="eraseAll">Clear all creases</button>
  <button class="primary" data-cmd="finish" hidden>Close polygon</button>
  <button class="plain" data-cmd="folds">Adjust folds ${icon('arrow')}</button>
  </section>
@@ -122,6 +125,13 @@ export class Editor {
     this.slit = 5
     this.mode = 'keep'
     this.snap = false
+    this.gridKind = 'square'
+    $('#gridKind').onchange = (e) => {
+      this.gridKind = e.target.value
+      this.snap = true
+      this.options()
+      this.draw()
+    }
     this.zoom = 1
     this.pan = [0, 0]
     const el = this.el
@@ -218,6 +228,8 @@ export class Editor {
     $s('#weight input').value = v
     $s('#weight output').value = v
     $s('[data-cmd=grid]').classList.toggle('active', this.snap)
+    $s('[data-cmd=grid]').setAttribute('aria-pressed', this.snap)
+    $s('[data-cmd=eraseAll]').hidden = !['erase', 'fold'].includes(this.tool) || !this.d.folds.length
     $s('[data-cmd=finish]').hidden = this.tool !== 'poly'
     $s('#cutOptions [data-cmd=folds]').hidden = !this.d.folds.length
     $s('[data-cmd=copy]').hidden = !this.id
@@ -381,22 +393,7 @@ export class Editor {
     c.save()
     c.translate(x, y)
     c.scale(z, z)
-    for (let i = 0; i <= 1000; i += 20) {
-      c.lineWidth = 1 / z
-      c.strokeStyle = i % 100 ? '#efffd822' : '#eeffde50'
-      trace(c, [
-        [i, 0],
-        [i, 760],
-      ])
-      c.stroke()
-      if (i <= 760) {
-        trace(c, [
-          [0, i],
-          [1000, i],
-        ])
-        c.stroke()
-      }
-    }
+    drawGrid(c, this.gridKind, z)
     const path = new Path2D()
     for (const poly of this.d.paper)
       for (const ring of poly) {
@@ -418,9 +415,11 @@ export class Editor {
     c.drawImage(paperCanvas(), 0, 0)
     c.globalAlpha = 0.96
     for (const s of this.d.ink) drawInk(c, s)
+    if (this.snap) drawGrid(c, this.gridKind, z, true)
     if (this.tool === 'ink' && this.stroke) drawInk(c, { p: this.stroke, c: this.ink, w: this.width })
     c.restore()
     for (const [i, group] of this.model.hinges.entries()) {
+      if (this.erasing?.ids.has(i)) continue
       for (const seg of group) {
         c.lineWidth = 2.2 / z
         c.strokeStyle = i === this.active ? '#903725' : '#382319'
@@ -443,6 +442,15 @@ export class Editor {
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.fillText(i + 1, u, v)
+    }
+    if (this.erasing) {
+      c.beginPath()
+      c.arc(...this.erasing.point, 12 / z, 0, Math.PI * 2)
+      c.fillStyle = '#fff6dea8'
+      c.fill()
+      c.lineWidth = 1.5 / z
+      c.strokeStyle = '#823723'
+      c.stroke()
     }
     if (this.tool === 'fold' && !this.stroke) {
       for (const { a, b } of this.d.folds)
@@ -495,9 +503,8 @@ export class Editor {
     const b = this.el.getBoundingClientRect()
     let x = (e.clientX - b.left - this.x) / this.z,
       y = (e.clientY - b.top - this.y) / this.z
-    if (this.snap) {
-      x = Math.round(x / 20) * 20
-      y = Math.round(y / 20) * 20
+    if (this.snap && !['erase', 'base', 'delete'].includes(this.tool)) {
+      ;[x, y] = nearest(this.gridKind, x, y)
     }
     if (this.stroke?.length && e.shiftKey) {
       const [a, b] = this.stroke[0],
@@ -507,7 +514,7 @@ export class Editor {
         const s = Math.max(Math.abs(w), Math.abs(h))
         x = a + s * Math.sign(w || 1)
         y = b + s * Math.sign(h || 1)
-      } else if (['fold', 'line'].includes(this.tool)) {
+      } else if (['fold', 'line'].includes(this.tool) && !(this.snap && this.gridKind !== 'square')) {
         const t = (Math.round((Math.atan2(h, w) * 4) / Math.PI) * Math.PI) / 4
         x = a + Math.hypot(w, h) * Math.cos(t)
         y = b + Math.hypot(w, h) * Math.sin(t)
@@ -522,6 +529,11 @@ export class Editor {
       return
     }
     const p = this.point(e)
+    if (this.tool === 'erase') {
+      this.erasing = { ids: new Set(), point: p }
+      this.eraseTo(p)
+      return
+    }
     if (this.tool === 'ink' && this.brush === 'fill') {
       const panel = this.model.panels.find((face) => inside(face.poly, p))
       if (panel) this.commit({ ...this.d, ink: [...this.d.ink, { p: panel.poly[0], c: this.ink, w: 0 }] })
@@ -552,6 +564,14 @@ export class Editor {
     } else this.stroke = [p]
     this.draw()
   }
+  eraseTo(p) {
+    const { ids, point } = this.erasing
+    this.model.hinges.forEach((group, i) => {
+      if (group.some(({ start, stop }) => touchesCrease(point, p, start, stop, 12 / this.z))) ids.add(i)
+    })
+    this.erasing.point = p
+    this.draw()
+  }
   move(e) {
     if (this.panning) {
       const [x, y, a, b] = this.panning
@@ -559,6 +579,7 @@ export class Editor {
       this.draw()
       return
     }
+    if (this.erasing) return this.eraseTo(this.point(e))
     if (!this.stroke) return
     const p = this.point(e)
     if (this.tool === 'poly') this.cursor = p
@@ -568,6 +589,7 @@ export class Editor {
     this.draw()
   }
   cancel() {
+    this.erasing = null
     this.stroke = null
     this.dragFold = null
     this.cursor = null
@@ -577,6 +599,13 @@ export class Editor {
   finish(e) {
     if (this.panning) {
       this.panning = null
+      return
+    }
+    if (this.erasing) {
+      this.eraseTo(this.point(e))
+      const ids = this.erasing.ids
+      this.cancel()
+      if (ids.size) this.commit({ ...this.d, folds: this.d.folds.filter((_, i) => !ids.has(i)) })
       return
     }
     if (!this.stroke || this.tool === 'poly') return
@@ -623,7 +652,7 @@ export class Editor {
     if (e.target.matches('input') && e.key !== 'Enter' && !(e.ctrlKey && e.key === 's')) return
     if (e.key === 'Escape') {
       if (!$('#library').hidden) $('#library').hidden = true
-      else if (this.stroke) this.cancel()
+      else if (this.stroke || this.erasing) this.cancel()
       else this.close()
     }
     if (e.key === 'Enter') {
@@ -689,6 +718,11 @@ export class Editor {
       case 'grid':
         this.snap = !this.snap
         this.options()
+        this.draw()
+        break
+      case 'eraseAll':
+        this.cancel()
+        this.commit({ ...this.d, folds: [] })
         break
       case 'reset':
         this.preview.reset()

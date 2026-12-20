@@ -171,8 +171,8 @@ function tape(scene, x, z) {
 }
 export function workshop(scene) {
   scene.add(mat())
-  pencil(scene, -5.2, -0.72, -0.71)
-  ruler(scene, 7.53, -4.15, -0.46)
-  tape(scene, 6.57, 1.96)
+  pencil(scene, -12.7, -0.72, -1.28)
+  ruler(scene, 5.8, -13.4, -0.15)
+  tape(scene, 13.25, 1.96)
   scraps(scene)
 }

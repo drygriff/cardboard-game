@@ -1,11 +1,11 @@
 @font-face {
   font-family: Lilita;
-  src: url("data:font/woff2;base64,asset(@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2)");
+  src: url('data:font/woff2;base64,asset(@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2)');
 }
 @font-face {
   font-family: Nunito;
   font-weight: 200 1000;
-  src: url("data:font/woff2;base64,asset(@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2)");
+  src: url('data:font/woff2;base64,asset(@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2)');
 }
 :root {
   --brown: #39281f;
@@ -887,4 +887,47 @@ dt {
 }
 dd {
   margin: 0;
+}
+
+#restore {
+  position: absolute;
+  left: 50%;
+  top: var(--pad);
+  transform: translateX(-50%);
+  border-radius: 24px;
+  font-size: 14px;
+}
+#restore:hover {
+  transform: translate(-50%, -2px);
+}
+#gridKind {
+  background: var(--cream);
+  border: none;
+  border-left: 1px solid #c1ac8a;
+  font-size: 14px;
+  padding: 4px;
+  cursor: pointer;
+}
+.zoom {
+  max-width: 98%;
+}
+.zoom button {
+  flex-shrink: 0;
+}
+@media (max-width: 900px) {
+  #restore {
+    top: 78px;
+  }
+}
+@media (max-width: 760px) {
+  #gridKind {
+    font-size: 12px;
+    padding: 0;
+  }
+  .zoom {
+    gap: 1px;
+  }
+  [data-cmd='grid'] svg {
+    display: none;
+  }
 }

@@ -44,6 +44,24 @@ try {
   await host.mouse.click(816, 400)
   await host.waitForFunction(() => document.querySelector('#selection b').innerText === 'Pinned · Cherry die')
   console.log('Fourth player changed physics on the host')
+  await fourth.keyboard.press('Delete')
+  await fourth.waitForSelector('#restore:visible')
+  await host.waitForSelector('#selection', { state: 'hidden' })
+  await count(host, 6)
+  assert.equal(await host.isVisible('#restore'), false)
+  await guest.keyboard.press('Control+z')
+  await guest.waitForFunction(() =>
+    document.querySelector('#toast').textContent.includes('Nothing to restore'),
+  )
+  await fourth.keyboard.press('Control+z')
+  await fourth.waitForFunction(
+    () =>
+      document.querySelector('#selection b').innerText === 'Pinned · Cherry die' &&
+      !document.querySelector('#selection').hidden,
+  )
+  await count(host, 7)
+  await count(late, 7)
+  console.log('Undo is private to the deleting player and restores a pinned object for all')
   await fourth.close()
   await host.click('#settings')
   await host.click('#empty')
