@@ -2,7 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
-import { driveMotors, startMotion, tag } from './motion.js'
+import { withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
   followGrip,
   groundCreature,
@@ -59,6 +59,7 @@ export class Table {
   add(d, x, z, yaw = 0, rest = false, replaces) {
     check(this.items.has(replaces) || this.items.size < limit, 'The table is full. Delete an object first.')
     const model = rig(d)
+    d = withIdle(d)
     const { size, groups, joints } = model
     check(size.length() < 12, 'Scale this design down before placing it.')
     if (this.items.has(replaces)) {
@@ -133,11 +134,8 @@ export class Table {
             half,
             i,
             mid: midpoint(hinge),
-            goal: (angle - midpoint(hinge)) * rad,
             from: (angle - midpoint(hinge)) * rad,
-            speed: hinge.speed * rad,
             pos: clamp((angle - midpoint(hinge)) * rad, -half, half),
-            sign: 1,
           })
         }
       }
@@ -324,7 +322,7 @@ export class Table {
           ragdoll: item.ragdoll,
         },
         yaw: item.creature?.yaw,
-        phases: item.motors.map(({ pos, sign, goal, from }) => ({ pos, sign, goal, from })),
+        phases: item.motors.map(({ pos, from }) => ({ pos, from })),
       })
       if (history.length > 20) history.shift()
       this.deleted.set(user, history)

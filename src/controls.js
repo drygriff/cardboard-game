@@ -73,7 +73,6 @@ export function foldList(editor, rows) {
     offset: ['Bend by', -360, 360],
     min: ['Min', -180, 179],
     max: ['Max', -179, 180],
-    speed: ['Speed', 1, 360],
   }
   const names = []
   for (const [name, ids] of groups) {
@@ -92,7 +91,7 @@ export function foldList(editor, rows) {
     ${members}</details>`
   }
   list.innerHTML =
-    html || '<p>Draw a crease across the cardboard, then drag its slider or enter an angle here.</p>'
+    html || '<p>Draw a crease across the cardboard, then drag the flap or enter an angle here.</p>'
   if (!rows.length) return
   function apply(ids, fn) {
     const scroll = list.parentElement.parentElement.scrollTop
@@ -114,7 +113,10 @@ export function foldList(editor, rows) {
       field = section.querySelector('select'),
       input = section.querySelector('input')
     const [all, on, off] = section.querySelectorAll('.groupActions button')
-    all.onclick = () => section.querySelectorAll('[data-member]').forEach((el) => (el.checked = true))
+    all.onclick = () => {
+      editor.joints = new Set(ids)
+      editor.chooseJoint(ids[0], false, true)
+    }
     function update() {
       const key = field.value
       const [, min, max] = fields[key]
@@ -126,7 +128,7 @@ export function foldList(editor, rows) {
           ? +first.angle.toFixed(2)
           : key === 'offset'
             ? 0
-            : (first.hinge?.[key] ?? { min: -90, max: 90, speed: 60 }[key])
+            : (first.hinge?.[key] ?? { min: -90, max: 90 }[key])
     }
     field.onchange = update
     update()
@@ -141,7 +143,6 @@ export function foldList(editor, rows) {
           min: Math.min(-90, f.angle),
           max: Math.max(90, f.angle),
           powered: false,
-          speed: 60,
           ...f.hinge,
           [key]: v,
         }

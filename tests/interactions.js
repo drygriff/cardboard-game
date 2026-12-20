@@ -40,6 +40,8 @@ try {
     await p.waitForTimeout(200)
   }
   await die()
+  await p.mouse.wheel(0, -120)
+  await p.mouse.wheel(0, 120)
   await p.keyboard.down('Shift')
   await p.mouse.move(831, 290, { steps: 5 })
   await p.keyboard.up('Shift')

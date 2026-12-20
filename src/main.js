@@ -340,10 +340,7 @@ function bind() {
       pilot.distance = clamp(pilot.distance * Math.exp(e.deltaY * 0.001), 1, 24)
       return
     }
-    if (drag?.id && drag.moving) {
-      drag.p.y = clamp(drag.p.y - e.deltaY * 0.004 * sensitivity('lift'), 0.06, 10)
-      queueMove()
-    } else view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
+    view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
   }
   window.addEventListener('blur', () => {
     pilot.clear()
@@ -434,10 +431,10 @@ function updateSettings(graphics = false, sample = false) {
 function help() {
   message(
     'Playing BoardSlop',
-    `<p>Drag a piece to lift it. Flick and release to throw. Keep the left button down and hold right-click to rotate. Add Shift to roll. Hold Shift to move left, right, up or down facing the camera. Scroll to adjust height.</p>
+    `<p>Drag a piece to lift it. Flick and release to throw. Keep the left button down and hold right-click to rotate. Add Shift to roll. Hold Shift to move left, right, up or down facing the camera. Scroll to zoom, even while grabbing.</p>
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
- <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. Draw a crease, then open Fold to set the angle.</p>
- <p>In Animate, give a design the Creature label. Select it and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
+ <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Power a hinge and open <b>Animate</b> to edit keyframes. Space plays or pauses.</p>
+ <p>In Labels, give a design the Creature label. Select it and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }

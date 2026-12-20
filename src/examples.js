@@ -81,7 +81,7 @@ function cottage() {
   fold([476, 346], [661, 346], -51.16)
   fold([460, 194.5], [677, 194.5], -77.68)
   fold([374, 393], [374, 511], 35)
-  d.folds.at(-1).hinge = { min: 0, max: 110, speed: 55, powered: false }
+  d.folds.at(-1).hinge = { min: 0, max: 110, powered: false }
   return d
 }
 function pine(scale) {
@@ -214,7 +214,7 @@ export function walker() {
       fold([x, y], [x + 57, y], -58)
       Object.assign(d.folds.at(-1), {
         group: 'Feet',
-        hinge: { powered: true, min: -108, max: 10, speed: 90 },
+        hinge: { powered: true, min: -108, max: 10 },
       })
     }
   for (const x of [456, 544]) {

@@ -1,4 +1,5 @@
-import { configureMode, glueTo, setFold } from './folding.js'
+import { dragHandle, drawJoints } from './joints.js'
+import { configureMode, glueTo } from './folding.js'
 import { snapPiece } from './snapping.js'
 import { transformPiece } from './assembly.js'
 import { sensitivity } from './settings.js'
@@ -73,7 +74,7 @@ export class Preview {
     const hit = this.hit(e)
     if (!hit) return
     const { panel, point } = hit
-    if (editor.animating) {
+    if (editor.labelling) {
       editor.animator.pick(hit)
       return
     }
@@ -106,6 +107,13 @@ export class Preview {
     }
     if (!panel.parent) return
     const { i, side } = panel.parent
+    if (!editor.available().includes(i) || (editor.animating && !editor.animator.clip)) return
+    if (e.shiftKey || e.ctrlKey || e.metaKey || editor.multi) {
+      g.mode = 'ignore'
+      editor.chooseJoint(i, true)
+      return
+    }
+    editor.animator.stop()
     const f = editor.d.folds[i]
     const axis = new T.Vector3(f.b[0] - f.a[0], 0, f.b[1] - f.a[1])
       .transformDirection(panel.m)
@@ -120,23 +128,26 @@ export class Preview {
       -tangent.dot(new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)),
     )
     if (direction.length() < 0.12) direction.set(0, -1)
-    Object.assign(g, { mode: 'fold', i, angle: f.angle, direction: direction.normalize() })
-    editor.active = i
-    editor.values()
-    editor.render()
-    document.querySelector('.foldRow.highlight')?.scrollIntoView({ block: 'nearest' })
+    Object.assign(g, {
+      mode: 'fold',
+      i,
+      angle: editor.animating ? editor.animator.value(i) : f.angle,
+      direction: direction.normalize(),
+    })
+    editor.chooseJoint(i, false, true)
   }
   move(e) {
     const g = this.gesture,
       editor = this.editor
     if (!g || g.id !== e.pointerId) return
+    if (g.mode === 'handle') return dragHandle(editor, g, e)
     const dx = e.clientX - g.x,
       dy = e.clientY - g.y
     if (g.mode === 'ignore' || (Math.hypot(dx, dy) < 2 && !g.started)) return
     g.started = true
     if (g.mode === 'fold') {
       const angle = g.angle + (dx * g.direction.x + dy * g.direction.y) * 0.72 * sensitivity('fold')
-      setFold(editor, g.i, Math.round(angle * 10) / 10, true)
+      editor.changeAngle(g.i, Math.round(angle * 10) / 10, true)
     } else if (g.mode === 'move') {
       // Project both ends of each increment onto the current plane. Changing
       // modifiers mid-drag never reinterprets motion already applied.
@@ -276,15 +287,21 @@ export class Preview {
     if (!w || !h) return
     const s = this.renderer.getSize(new T.Vector2())
     if (s.x !== w || s.y !== h) this.renderer.setSize(w, h, false)
+    this.el.parentElement.classList.toggle('compactView', h < 420)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.reference ??= { center: this.model.center, size: this.model.size }
     this.mesh.position.subVectors(this.model.center, this.reference.center)
     for (const bar of this.lines) bar.position.copy(this.mesh.position).add(bar.userData.midpoint)
     const size = this.reference.size
-    const r = Math.max(size.length() * 0.94, size.y * 1.45, size.x / this.camera.aspect) * 1.95 * this.zoom
+    const r =
+      Math.max(size.length() * 0.94, size.y * 1.45, size.x / this.camera.aspect) *
+      1.95 *
+      this.zoom *
+      (this.editor.animating ? (h < 380 ? 1.35 : 1.22) : 1)
     this.camera.position.setFromSphericalCoords(r, Math.PI / 2 - this.pitch, this.yaw)
     this.camera.lookAt(0, 0, 0)
     this.renderer.render(this.scene, this.camera)
+    drawJoints(this, w, h)
   }
 }

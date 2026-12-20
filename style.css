@@ -1147,9 +1147,6 @@ dialog:has(.preferences) {
   width: 56px;
   text-align: center;
 }
-.foldRow input[type='range'] {
-  margin: 6px 0 0;
-}
 #angleOptions h3 {
   font-size: 20px;
 }
@@ -1341,35 +1338,19 @@ dialog:has(.preferences) {
 #motion p {
   font-size: 13px;
 }
-#poseList,
 .transport {
   display: flex;
   gap: 5px;
   align-items: center;
-}
-#poseList {
-  flex-wrap: wrap;
-}
-#motion #poseList button {
-  min-width: 34px;
-  background: #eadabc;
 }
 .channel {
   padding: 10px;
   border-radius: 12px;
   background: #f5e7c9;
 }
-#motion .channel input[type='range'] {
-  min-height: 16px;
-  padding: 0;
-  margin: 8px 0 0;
-}
 #motion button svg {
   height: 18px;
   width: 18px;
-}
-#motion #playClip {
-  width: 44px;
 }
 @media (max-width: 1140px) {
   .editorTop .plain {
@@ -1459,9 +1440,6 @@ dialog:has(.preferences) {
     display: none;
   }
 }
-#motion #poseList button.active {
-  background: var(--gold);
-}
 #walkPad {
   display: none;
 }
@@ -1478,5 +1456,715 @@ dialog:has(.preferences) {
   }
   #pilot p {
     display: none;
+  }
+}
+/* Joint workspace */
+#studio.labelling :is(.foldTop, #angleOptions, #assembly) {
+  display: none;
+}
+#studio .preview {
+  overflow: hidden;
+}
+.folded .preview {
+  background: radial-gradient(ellipse at 52% 42%, #4d9079, #245f53 88%);
+}
+.preview #jointMap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  touch-action: none;
+}
+#jointMap [data-joint] {
+  pointer-events: visiblePainted;
+  cursor: grab;
+  touch-action: none;
+}
+#jointMap .seam {
+  fill: none;
+  stroke: #fff4cd;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 5 5;
+  filter: drop-shadow(0 1px 1px #331d0e);
+}
+#jointMap .seam.selected,
+#jointMap .seam.lead {
+  stroke: #77f8d3;
+  stroke-dasharray: none;
+  stroke-width: 5;
+}
+#jointMap .seam.lead {
+  stroke: #ffbe38;
+}
+#jointMap text {
+  font: 1000 12px Nunito;
+  text-anchor: middle;
+  fill: var(--brown);
+  pointer-events: none;
+}
+#jointMap circle,
+#jointMap rect {
+  stroke: var(--brown);
+  stroke-width: 2;
+  fill: var(--cream);
+}
+#jointMap .selected circle {
+  fill: #77f8d3;
+}
+#jointMap .lead circle,
+#jointMap .angle circle {
+  fill: var(--gold);
+}
+#jointMap .pin:hover circle,
+#jointMap .grip:hover rect {
+  fill: white;
+  stroke-width: 3;
+}
+#jointMap .sweep {
+  fill: #fdf7bd28;
+  stroke: #fff6de77;
+  stroke-width: 1;
+}
+#jointMap .travel {
+  fill: none;
+  stroke: #fff6de;
+  stroke-width: 3;
+  filter: drop-shadow(0 1px 1px #332215);
+}
+#jointMap .spoke {
+  stroke: var(--gold);
+  stroke-width: 3;
+}
+#jointMap .grip line {
+  stroke: var(--brown);
+  stroke-width: 2;
+}
+#jointMap .min rect,
+#jointMap .min circle {
+  fill: #a2ebef;
+}
+#jointMap .max rect,
+#jointMap .max circle {
+  fill: #ffad8d;
+}
+#studio .preview section {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--cream);
+  border: var(--edge);
+  box-shadow: var(--shade);
+  border-radius: 14px;
+  padding: 4px;
+}
+#studio .preview section button {
+  position: static;
+  min-height: 28px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+#studio .preview section svg {
+  width: 16px;
+  height: 16px;
+}
+.sceneTools {
+  top: 12px;
+  left: 14px;
+}
+#dial {
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#dial strong {
+  font-size: 13px;
+  padding: 0 6px;
+}
+#dial label {
+  font-size: 12px;
+  gap: 2px;
+  border-left: 1px solid #ccb99c;
+  padding: 0 5px;
+}
+#studio #dial input {
+  padding: 4px;
+  width: 59px;
+  border-width: 1px;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 14px;
+}
+#studio #dial [data-dial='min'] {
+  background: #cdf3f5;
+}
+#studio #dial [data-dial='max'] {
+  background: #ffd6c5;
+}
+#studio #dial [data-dial='angle'] {
+  background: #ffe397;
+}
+#studio .preview > [data-cmd='reset'] {
+  background: var(--cream);
+  border: var(--edge);
+  box-shadow: var(--shade);
+}
+#studio .foldTop {
+  padding: 12px 14px 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#studio #foldMode {
+  order: -1;
+}
+#studio #angleOptions {
+  padding: 12px;
+  gap: 6px;
+}
+#studio #angles .foldRow {
+  margin: 4px 0;
+  border-radius: 10px;
+  padding: 5px 6px;
+  border: 1px solid #e2cfaa;
+  background: #f6e8cc;
+  outline: 0;
+}
+#studio #angles .foldRow.chosen,
+.channel.chosen {
+  background: #d9f1e3;
+  border-color: #52a98d;
+}
+#studio #angles .foldRow.highlight {
+  background: #ffe7a7;
+  border-color: #c68921;
+}
+#angles .foldRow .hinge {
+  display: none;
+}
+#angles .foldRow.highlight .hinge {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 8px 14px;
+}
+#angles .limits {
+  order: 2;
+  width: 100%;
+}
+#angles .foldRow [data-cmd='select'] {
+  flex: 1;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+#angles .foldRow [data-cmd='select'] svg {
+  height: 14px;
+  width: 14px;
+  color: #26715c;
+}
+#angles .foldRow [data-cmd='select'] b,
+.channelName b,
+[data-track] b {
+  border-radius: 7px;
+  padding: 2px 4px;
+  min-width: 21px;
+  background: #236e5d;
+  color: white;
+  font-size: 12px;
+}
+#angles .foldRow.highlight [data-cmd='select'] b {
+  background: var(--brown);
+}
+#angles .foldRow input[type='number'] {
+  width: 56px;
+  text-align: center;
+}
+#angles .foldRow input[data-member] {
+  flex: none;
+}
+#angles .foldGroup {
+  background: #edddbc;
+  border: 1px solid #dfc697;
+  border-radius: 12px;
+  padding: 6px;
+  margin: 10px 0;
+}
+#angles .foldGroup summary {
+  font-size: 15px;
+}
+#angles .groupActions button {
+  font-size: 12px;
+}
+#angles .groupEdit select {
+  font-size: 13px;
+  padding: 4px;
+}
+#angles .groupTools {
+  margin-bottom: 12px;
+}
+#studio #motion #channels {
+  gap: 5px;
+}
+#motion .channel {
+  display: flex;
+  align-items: center;
+  padding: 4px 5px;
+  border-radius: 10px;
+  gap: 3px;
+  border: 1px solid #dfc697;
+}
+#motion .channel.chosen {
+  border-color: #369078;
+}
+#motion .channel .channelName {
+  flex: 1;
+  justify-content: flex-start;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+  font-size: 13px;
+}
+#motion .toggleKey.keyed svg {
+  fill: #ffbf3a;
+}
+#motion .toggleKey:not(.keyed) {
+  color: #947f65;
+}
+#motion .clipSettings label {
+  justify-content: space-between;
+}
+#motion .clipSettings #ease {
+  width: 90px;
+  flex: none;
+}
+#motion .clipSettings select {
+  background: var(--cream);
+}
+#motion #channels small {
+  color: var(--green);
+  font-size: 12px;
+}
+#quickTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#motion #quickTags button {
+  background: #eadabc;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+#studio.animating .work:has(#timeline:not([hidden])) {
+  grid-template-areas: 'preview properties' 'timeline timeline';
+  grid-template-rows: minmax(0, 1fr) clamp(180px, 31vh, 330px);
+}
+#timeline {
+  grid-area: timeline;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-top: var(--edge);
+  background: #fff4d9;
+  --rail: 130px;
+  --pad: 26px;
+  --line: #ddcba9;
+}
+#timeline .transport {
+  background: #f1e1bf;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #c2aa82;
+  flex: none;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+#timeline .transport button {
+  padding: 4px 7px;
+  min-height: 30px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex: none;
+}
+#timeline .transport i {
+  height: 24px;
+  width: 1px;
+  background: #c7b087;
+  margin: 0 5px;
+}
+#timeline .transport svg,
+#timeline .master svg {
+  width: 17px;
+  height: 17px;
+}
+#timeline #playClip {
+  background: var(--green);
+  color: #fff6df;
+  width: 40px;
+  height: 34px;
+}
+#timeline #playClip svg {
+  fill: currentColor;
+}
+#timeline .clock {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#timeline #playhead {
+  width: 72px;
+  padding: 4px;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 13px;
+}
+#timeline #rate {
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  flex: none;
+  padding: 4px;
+}
+#timeline #lessTime {
+  margin-left: auto;
+}
+#timeline #keyPose {
+  background: #ffcc56;
+}
+#tracks {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  position: relative;
+  overscroll-behavior: contain;
+}
+#lanes {
+  position: relative;
+  min-height: 100%;
+}
+.timeRow {
+  display: grid;
+  grid-template-columns: var(--rail) 1fr;
+  align-items: stretch;
+  height: 31px;
+  border-bottom: 1px solid var(--line);
+  background: #fff7e4;
+}
+.timeRow:nth-child(2n) {
+  background: #fbefd5;
+}
+.timeRow.picked {
+  background: #d9f1e3;
+}
+.timeRow.master {
+  background: #e9dbbd;
+}
+.timeRow.master.picked {
+  background: #ffe3a3;
+}
+.timeRow.ruler {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 26px;
+  background: #285f52;
+  color: var(--cream);
+}
+.timeRow > strong,
+#timeline [data-track] {
+  background: inherit;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  font-size: 13px;
+  padding: 3px 10px;
+  gap: 7px;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  border-right: 2px solid #b8a07b;
+}
+#timeline [data-track]:hover {
+  background: #ffe2a2;
+}
+#timeline .ruler strong {
+  font-size: 11px;
+  color: #ffedb5;
+}
+.laneBar {
+  position: relative;
+  margin: 0 var(--pad);
+  background: repeating-linear-gradient(to right, #98764935 0 1px, transparent 1px 5%);
+  cursor: crosshair;
+  touch-action: none;
+}
+.ruler .laneBar {
+  font-variant-numeric: tabular-nums;
+  background: repeating-linear-gradient(to right, #d5e8d577 0 1px, transparent 1px 2.5%) left bottom/100% 4px
+    no-repeat;
+}
+.ruler .laneBar span {
+  position: absolute;
+  top: 2px;
+  font-size: 11px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#timeline .keyDot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 23px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.keyDot:after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #5e9989;
+  border: 1.5px solid #2c483f;
+  border-radius: 2px;
+}
+.master .keyDot:after {
+  background: #584233;
+  width: 11px;
+  height: 11px;
+}
+.keyDot.current:after,
+#timeline .keyDot:hover:after {
+  background: var(--gold);
+  border-color: var(--brown);
+}
+.needleBox {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--rail) + var(--pad));
+  right: var(--pad);
+  z-index: 4;
+}
+.needle {
+  position: absolute;
+  width: 2px;
+  background: #db5033;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-1px);
+}
+.needle:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 12px;
+  height: 11px;
+  background: #ec633e;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+@media (max-width: 1250px) {
+  .editorTop .steps .plain {
+    padding: 6px;
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+@media (max-width: 955px) {
+  .steps svg {
+    display: none;
+  }
+  .editorTop .steps .plain {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .editorTop .row {
+    gap: 0;
+  }
+  #title {
+    max-width: 11vw;
+  }
+}
+@media (max-width: 830px) {
+  .editorTop {
+    flex-wrap: wrap;
+    justify-content: space-around;
+  }
+  .steps {
+    order: 3;
+  }
+  #title {
+    max-width: 18vw;
+  }
+  #timeline .transport button span,
+  #dial strong {
+    display: none;
+  }
+  #angles .foldRow [data-cmd='select'] b {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #dial label {
+    font-size: 11px;
+    flex-direction: column;
+    padding: 2px 4px;
+    border: 0;
+  }
+  #dial {
+    bottom: 26px;
+  }
+  #studio .preview section button {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .sceneTools {
+    top: 8px;
+    left: 8px;
+  }
+  #timeline {
+    --rail: 88px;
+    --pad: 18px;
+  }
+  .timeRow > strong,
+  #timeline [data-track] {
+    padding: 3px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  #timeline .transport {
+    gap: 2px;
+    padding: 5px;
+  }
+  #timeline .transport button {
+    padding: 3px;
+  }
+  #timeline .clock span,
+  #timeline .transport i,
+  #timeline #rate {
+    display: none;
+  }
+  #timeline .transport #playClip {
+    width: 32px;
+  }
+  #timeline #playhead {
+    width: 58px;
+  }
+  .editorTop .steps .plain {
+    padding: 6px;
+  }
+}
+@media (max-width: 595px) and (orientation: portrait) {
+  #studio.animating .work:has(#timeline:not([hidden])) {
+    grid-template-areas: 'preview' 'timeline' 'properties';
+    grid-template-rows: minmax(0, 1fr) min(26vh, 218px) 28%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #studio.animating #previewHint {
+    display: none;
+  }
+  #studio.animating #dial {
+    bottom: 5px;
+  }
+  #angles .foldRow [data-cmd='select'] b {
+    display: block;
+  }
+}
+@media (max-height: 570px) {
+  #studio.animating .work:has(#timeline:not([hidden])) {
+    grid-template-rows: minmax(0, 1fr) 36%;
+  }
+  #studio.animating .preview #previewHint {
+    display: none;
+  }
+  #studio.animating #dial {
+    bottom: 5px;
+  }
+  #studio .sceneTools {
+    top: 4px;
+  }
+}
+#timeline button > * {
+  pointer-events: none;
+}
+#dial em {
+  font-style: normal;
+  color: inherit;
+}
+#studio .compactView .sceneTools {
+  top: 8px;
+  left: 8px;
+  flex-direction: column;
+  gap: 1px;
+}
+#studio .compactView .sceneTools button {
+  width: 100%;
+}
+#studio .compactView .sceneTools button svg {
+  display: none;
+}
+#studio .compactView #previewHint {
+  display: none;
+}
+#studio .compactView #dial {
+  bottom: 6px;
+}
+@media (max-height: 480px) {
+  #timeline .transport {
+    padding: 2px 5px;
+  }
+  #timeline .timeRow {
+    height: 25px;
+  }
+  #timeline .ruler {
+    height: 21px;
+  }
+  #studio .compactView #dial strong {
+    display: none;
+  }
+  #studio .compactView .sceneTools button {
+    min-height: 22px;
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 740px) {
+  #dial em {
+    display: none;
+  }
+  #dial label {
+    padding: 0 3px;
+  }
+  #studio #dial input {
+    width: 56px;
+    padding: 2px;
+  }
+  #studio .sceneTools {
+    top: 7px;
+    left: 8px;
+  }
+  #studio .preview section button svg {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  #studio #dial {
+    gap: 1px;
   }
 }

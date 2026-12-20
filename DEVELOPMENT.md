@@ -25,8 +25,9 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `assembly.js` | Group rigid panels into bodies. Create revolute joint descriptions at the midpoint of each allowed arc. Reassociate islands after cuts. |
 | `shapes.js`, `strip-tool.js` | Regular polygon construction, edge picking, unfolded strips, 3D fit and merging saved designs. |
 | `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging, library and placement. |
-| `animator.js`, `preview.js` | Clip and label editing, fixed camera reference, point picking and preview. |
-| `motion.js`, `creatures.js` | Label vocabulary and validation, pose interpolation, motor targets, locomotion, grip and ground correction. |
+| `animator.js`, `timeline.js`, `keyframes.js` | Clip and label editing, timeline gestures, interpolation and retiming. |
+| `preview.js`, `joints.js` | Fixed camera reference, flap dragging, joint selection, projected hinge arcs and point picking. |
+| `motion.js`, `creatures.js` | Label vocabulary and validation, migration of speed-based saves, motor targets, locomotion, grip and ground correction. |
 | `world.js` | Host-owned Rapier table, ownership, action validation, undo, projectile spawning and snapshot construction. |
 | `main.js`, `net.js`, `pilot.js`, `view.js` | UI actions and room protocol, client input, camera and rendering. |
 
@@ -37,13 +38,17 @@ Use `Editor.commit` for one discrete edit. For continuous input use `adjust` and
 Version 1 designs are plain serializable objects. `cardboard.designs` stores a list in browser local storage and `cardboard.controls` stores preferences. Existing saves may omit the optional fields described below. Tables and in-progress animation phases are session state.
 
 - Paper is a polygon-clipping multi-polygon with closed rings. Sheet coordinates increase right and down. The initial mat is 1000 × 760, centred at (500, 380). Long strips and inserted patterns can extend past it within ±5000. A sheet unit spans `0.0068 * scale` table units. Flat sheet XY maps to world XZ before Stand upright.
-- A fold contains endpoints, a signed angle in degrees and an optional hinge with min, max, powered and speed. The optional group name is presentation metadata. Bulk edits write the individual folds. Optional piece indices prevent a long pre-existing stroke from creasing an imported island.
+- A fold contains endpoints, a signed angle in degrees and an optional hinge with min, max and powered. Legacy speed fields are accepted on read. `withIdle` converts untracked sweeps to ordinary clips, grouping matching periods and clamping duration to 0.1–60 seconds. New machines start with a three-second Idle loop. The saved trigger for a machine’s automatic clip is `default`. The optional group name is presentation metadata. Bulk edits write the individual folds. Optional piece indices prevent a long pre-existing stroke from creasing an imported island.
 - Layout entries can specify a base point and a pose packed as XYZ plus quaternion XYZW. A glue entry stores its target piece index and interior points on both panels. Its pose is relative to those panel frames. Moving a hinged parent therefore carries the bond.
 - A strip walks a closed ring from the picked edge. Cumulative distances set crease positions. Signed heading differences set the angles, including reverse bends at concave corners. A panel-frame transform aligns the first strip segment and the receiving edge. Only this first panel is bonded. Closed joint chains and cyclic glue are unsupported.
-- A clip contains a name, trigger state, duration in seconds, loop flag and evenly spaced frames. Frame entries are signed angle targets in fold order. Null or absent entries defer to the other clips or motor fallback. Use `filterFolds` when deleting or pruning creases. Clip indices must move with their folds. Use `poseFrame` only for an angle change with unchanged topology.
+- A clip contains a name, trigger state, duration in seconds, loop flag and 1–48 frames. Frame entries are signed angle targets in fold order. Optional `times` are strictly increasing normalized positions from 0 to 1, one per frame. Keyed tracks interpolate across null cells. A fully empty track defers to an underlying clip or the starting pose. Older clips without times use uniform spacing and their original null behaviour. The optional `ease` field accepts linear, smooth or hold. Use `filterFolds` when deleting or pruning creases. Clip indices must move with their folds. Use `poseFrame` only for an angle change with unchanged topology.
 - Default clips run on the shared object clock. Creature idle clips supply a baseline. A more specific state or a manually selected clip writes its own channels over the baseline. Later clips for the same state win on overlapping channels. State changes blend over 180 ms. The physics solver applies the targets within hinge limits. Walking also checks the lowest surface of every connected body against the mat. Optional IK adjusts terminal chains near contact.
 - Labels bind to a piece and optionally a panel via an interior point. XYZ offsets are relative to a rigid body's starting centre in table units. Yaw and pitch are degrees. A launcher embeds one validated design snapshot. A payload cannot contain a launcher. The first label of each kind controls the combined design.
 - `combine` clones the inserted design, translates and scales its cutting pattern and ink, transforms layout and glue frames, disambiguates group names, offsets indices and pads channels. Imported copies have no link to the library. Combined designs share one thickness and global scale.
+
+### Editing and playback
+
+Keep the transport mounted while changing clip fields. A blur that replaces Play between pointer down and click can swallow the first click. Use the first animation frame timestamp as the playback origin. Track edits use a shared selection of fold indices. During drags, compute changes from the initial pose and use `adjust` and `endAdjust` for one undo step. The preview and table share the same sampler. The host alone applies motor forces.
 
 ## Runtime and multiplayer
 

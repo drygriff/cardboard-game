@@ -11,10 +11,10 @@ A 3D cardboard sandbox for one to four players. It opens on a solo worktable. Al
 1. Click **Create** or press **C**. Sketch a closed outline with Freehand or choose Polygon, Regular polygon, Rectangle or Ellipse. For a regular polygon, set 3–64 sides and drag from the centre to a corner. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape or creates a separate piece if you draw across a gap.
 2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. Choose Square, Triangular or Hexagonal beside **Snap** to draw on grid vertices. Toggle **Snap** to draw freely. Shift constrains lines to 45° steps on a square grid and makes circles and squares.
 3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**. Swipe across several creases with **Erase folds**, or use **Clear all creases**. One undo brings them all back.
-4. Open **Fold**. Drag a flap directly, use a slider or type a signed angle in degrees. Right-drag to orbit. The selected crease glows yellow. The preview holds its position as you fold. Use the reset view button to frame the new shape. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
+4. Open **Fold**. Drag a flap, a numbered pin or an angle value. You can also type a signed angle in degrees. Right-drag to orbit. The selected crease glows yellow. The preview holds its position as you fold. Use the reset view button to frame the new shape. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
 5. Set the size and optionally **Stand upright**. Click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
 
-Drag a number sideways to change it, including the values next to sliders. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
+Drag a number sideways to change it. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
 
 Use the save icon to keep designs in this browser and the folder icon to reopen them. Click a saved name to open that pattern, or click **Add** to insert an independent copy alongside your current cutout. The copy retains its ink, fold groups, hinge settings, glue, clips and labels. No changes sync back to the original. Use Fold → Arrange & glue to move it. The combined cutout shares one Size and Stand upright setting. Imported geometry is scaled and oriented to preserve its starting shape. Save before closing an edit you want to keep. Tables are session-only. A new unfinished sheet stays available through Create until placed or the page is reloaded.
 
@@ -24,24 +24,31 @@ Use the save icon to keep designs in this browser and the folder icon to reopen 
 
 The strip length is the sum of the chosen edges. Each corner gets a crease with its own signed turn angle. **Fit & glue in 3D** attaches the first panel perpendicular to the selected face. Leave it unchecked to get a separate folded strip. The flat strip can extend beyond the original sheet. The tool follows a flat outline, so it works best on a planar face. A small cutting gap keeps the strip separate on the mat.
 
-In **Fold**, tick the boxes beside the fold numbers, enter a group name and click **Group**. Reuse a name to add members. Collapse a group for clarity, or apply a shared angle, relative bend, limit or speed. **Bend by** preserves differences until a hinge reaches a stop. **Power all** and **Passive** set up flexible joints. To split a group, select members and choose **Ungroup**. The individual settings stay intact.
+In **Fold**, Shift-click the numbered joints in the preview or tick the boxes beside the fold numbers. To save this selection as a group, enter a group name and click **Group**. Reuse a name to add members. Collapse a group for clarity, or apply a shared angle, relative bend or limit. **Bend by** preserves differences until a hinge reaches a stop. **Power all** and **Passive** set up flexible joints. To split a group, select members and choose **Ungroup**. The individual settings stay intact.
 
 ## Hinges and motors
 
-Tick **Hinge** on any crease in Fold to make it flexible on the table. Set Min and Max in degrees. The current fold angle is the starting pose. **Powered** is optional and makes the hinge sweep between the stops at the specified speed. Gravity, heavy loads and obstacles can affect the motion.
+Tick **Hinge** on a crease to make it flexible on the table. The yellow dot on the arc controls the angle. Drag the blue **Min** and coral **Max** handles to set the stops. The same values are available below the model. The Fold angle is the starting pose. Changing a stop limits playback across all clips. Widening it again restores the range of any keys outside those limits.
+
+Use **Multi** or Shift-click to add or remove joints from your selection. **All** selects every available joint. **Solo** keeps the active one. A bend moves selected angles together until each reaches its stop. Dragging a stop sets that limit across the selected hinges. Hide the overlay with **Joints** for a clear view.
+
+**Powered** lets animations drive a hinge. Powering the first hinge on a non-creature creates a looping **Idle** clip. Adjust its timing and angles in Animate. When you open an older machine, its speed settings become keys in one or more Idle clips. Save the edited design to keep the conversion.
 
 Try a single fold on a rectangular sheet. Set the hinge from 0° to 90°, turn on Powered and place it. Pin the base while leaving the flap free. Use **P** or the motor button to stop or restart all motors on the selected design. Stopping a motor leaves a passive hinge.
 
 ## Animate
 
-1. Enable **Hinge → Powered** for each moving fold, then choose **Animate → New**. A new clip starts with two poses. The first clip defaults to automatic playback. Later clips default to manual selection.
-2. Select a numbered pose and set the hinge angles. Copy or remove poses, set the duration in seconds and choose whether to loop. Uncheck a fold to leave its channel open. Press play to preview, or drag the playhead. The numbered pose stays selected for editing.
-3. Set **Play** to Default for an automatic motion or Manual for a named action. With a Creature label, Idle, Walking, Jumping and Falling are also available. All are optional. The table blends between states. The clip selector on the selected design can override automatic playback.
-4. Place the design to test with gravity and collisions. The editor previews the authored angles. On the table, motor force and hinge stops affect how closely the joints follow them.
+1. Open **Animate** and choose a clip. **New** starts a two-pose clip. Use the copy icon to duplicate the current animation. **Seconds** changes the duration of the entire clip. The speed menu beside the clock changes preview playback only.
+2. Click or drag across the ruler to choose a time. Drag a powered flap, the yellow dot or a joint number value to key the selection. **Key** records the selected joints at the current time. The diamond beside a joint adds or removes just that key. A track without keys leaves that joint to the underlying animation or starting pose.
+3. Drag a diamond along its track to change timing. Shift-click track names to select several joints. Drag a diamond on **All poses** to move all keys at that time. Nearby key times snap together. Hold Alt for precise placement. **Copy pose** inserts the current pose between keys. **Delete** removes selected keys, or the whole pose if you picked its diamond on All poses.
+4. Choose **Linear**, **Smooth** or **Hold** to control interpolation. Toggle looping with the repeat button. Press Space to play or pause, Home to rewind, the arrow keys to step between keys, or K to key the selection. The + and − buttons zoom the timeline.
+5. Set **Trigger** to Idle for automatic movement on an object or Manual for a named action. Creatures have a Default track and optional Idle, Walking, Jumping and Falling triggers. The table blends between states. Select a specific clip on the table to override automatic playback.
+
+Place the design to test gravity and collisions. The editor previews authored angles. On the table, motor force and hinge stops affect how closely the joints follow them.
 
 ## Labels and creatures
 
-Type a word in **Animate → Labels** and press Enter or **Add**. Labels are local game rules. They require no AI service or API key. The first label of each kind is active. If you import another copy, use **Make active** to switch.
+Open the **Labels** tab. Choose a quick button or type a word and press Enter or **Add**. Labels are local game rules. They require no AI service or API key. The first label of each kind is active. If you import another copy, use **Make active** to switch.
 
 | Label | Also accepts | What it does |
 | --- | --- | --- |
@@ -76,7 +83,7 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Input | Action |
 | --- | --- |
 | Left drag on a piece | Lift and move. Release while moving to throw |
-| Scroll while holding | Raise or lower |
+| Scroll while holding | Zoom the camera |
 | Hold right-click while left-dragging | Rotate a piece, up to 240° per second |
 | Add Shift while rotating | Roll around the camera axis with horizontal movement |
 | I | Inhabit the selected creature or leave it |

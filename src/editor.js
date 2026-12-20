@@ -1,12 +1,4 @@
-import {
-  smartButton,
-  foldTools,
-  hingeUI,
-  wireHinge,
-  configureMode,
-  positionValues,
-  setFold,
-} from './folding.js'
+import { smartButton, foldTools, hingeUI, wireHinge, configureMode, positionValues } from './folding.js'
 import { snapCut } from './snapping.js'
 import { recut } from './assembly.js'
 import { sensitivity } from './settings.js'
@@ -15,9 +7,11 @@ import { Colours, colourUI } from './colours.js'
 import { Preview } from './preview.js'
 import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, compile } from './pattern.js'
 import { walker } from './examples.js'
+import { timelineUI } from './timeline.js'
+import { jointUI, wireScene, changeAngle } from './joints.js'
 import { Animator } from './animator.js'
 import { regular, combine } from './shapes.js'
-import { filterFolds } from './motion.js'
+import { filterFolds, withIdle } from './motion.js'
 import { foldList, scrubNumbers } from './controls.js'
 import { StripTool, stripUI } from './strip-tool.js'
 import { atlas, kraftFill, drawInk } from './material.js'
@@ -68,7 +62,7 @@ const html = `
 <div class="editorTop between">
  <div class="row">${button('exit', 'Close editor', 'close')}<input id="title" maxlength="36" aria-label="Design name" autocapitalize="sentences">
  ${button('undo', 'Undo (Ctrl Z)', 'undo')}${button('redo', 'Redo (Ctrl Y)', 'redo')}</div>
- <div class="steps row"><button class="plain active" data-cmd="pattern">${icon('cut')} Cut & draw</button><button class="plain" data-cmd="folds">${icon('box')} Fold <small></small></button><button class="plain" data-cmd="animate">${icon('animate')} Animate</button></div>
+ <div class="steps row"><button class="plain active" data-cmd="pattern">${icon('cut')} Cut & draw</button><button class="plain" data-cmd="folds">${icon('box')} Fold <small></small></button><button class="plain" data-cmd="animate">${icon('animate')} Animate</button><button class="plain" data-cmd="labels">${icon('tags')} Labels</button></div>
  <div class="row">${button('new', 'New sheet', 'new')}${button('load', 'Saved designs', 'folder')}${button('save', 'Save to this browser', 'save')}<button class="primary" id="place" data-cmd="place">Place object</button></div>
 </div>
 <div class="work">
@@ -89,7 +83,8 @@ const html = `
  <div class="flat"><canvas id="pattern" aria-label="Cutting area"></canvas>
  <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button><select id="gridKind" aria-label="Grid shape" title="Grid shape"><option value="square">Square</option><option value="triangle">Triangular</option><option value="hex">Hexagonal</option></select></div>
  <div class="hint"></div>${smartButton('Cut')}</div>
- <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas><div id="previewHint">Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
+ <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas>${jointUI}<div id="previewHint">Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
+ ${timelineUI}
  <aside class="properties">
  <section id="cutOptions">
  <h3 id="toolTitle"></h3>
@@ -111,7 +106,7 @@ const html = `
  <button class="plain" data-cmd="folds">Adjust folds ${icon('arrow')}</button>
  </section>
  ${foldTools()}<section id="angleOptions">
- <div class="between"><h3>Fold angles</h3><button class="plain" data-cmd="flatten">Flatten</button></div>
+ <div class="between"><h3>Joints</h3><button class="plain" data-cmd="flatten">Flatten</button></div>
  <div id="angles"></div>
  <button data-cmd="another" class="plain">${icon('plus')} Draw crease</button>
  </section>
@@ -155,6 +150,10 @@ export class Editor {
     this.cutSnap = true
     this.foldSnap = true
     this.snap = true
+    this.joints = new Set()
+    this.multi = false
+    this.showJoints = true
+    wireScene(this)
     this.animator = new Animator(this)
     this.strip = new StripTool(this)
     scrubNumbers(stage, this)
@@ -179,7 +178,7 @@ export class Editor {
       this.magnify(Math.exp(-e.deltaY * 0.001 * sensitivity('zoom')), e)
     }
     el.ondblclick = () => this.finishPoly()
-    stage.onclick = (e) => this.click(e.target.closest('button'))
+    stage.onclick = (e) => this.click(e.target.closest('button'), e)
     $s('#weight input').oninput = (e) => {
       this[this.tool === 'line' ? 'slit' : 'width'] = +e.target.value
       this.options()
@@ -196,12 +195,15 @@ export class Editor {
         this.preview?.draw()
       }
     }).observe(this.el)
+    new ResizeObserver(() => {
+      if (this.open) this.preview?.draw()
+    }).observe($('#preview'))
   }
   show(item) {
     this.animator.reset()
     this.open = true
     this.id = item?.id
-    this.d = structuredClone(item?.d || this.draft || sheet())
+    this.d = withIdle(structuredClone(item?.d || this.draft || sheet()))
     this.strip.reset()
     this.colours.open(this.d)
     this.history = []
@@ -209,6 +211,8 @@ export class Editor {
     this.adjusting = null
     this.model = compile(this.d)
     this.active = 0
+    this.joints.clear()
+    this.multi = false
     this.tool = 'free'
     this.brush = 'pen'
     this.mode = item || this.draft ? 'cut' : 'keep'
@@ -235,22 +239,69 @@ export class Editor {
     this.preview.clear()
     this.closed()
   }
-  tab(folded, animate = false) {
+  available() {
+    return this.animating ? this.animator.channels : this.d.folds.map((_, i) => i)
+  }
+  selectedJoints() {
+    return [...this.joints]
+  }
+  chooseJoint(i, add = false, keep = false) {
+    if (!this.available().includes(i)) return
+    this.animator.timeline.whole = false
+    if (add && this.joints.has(i)) {
+      this.joints.delete(i)
+      this.active = [...this.joints].at(-1) ?? i
+    } else {
+      if (!add && (!keep || !this.joints.has(i))) this.joints.clear()
+      this.joints.add(i)
+      this.active = i
+    }
+    this.values()
+    this.render()
+    if (this.joints.has(i) && this.folded) {
+      const row = document.querySelector(this.animating ? '[data-channel="' + i + '"]' : '.foldRow.highlight')
+      if (row) {
+        const group = row.closest('details')
+        if (group) group.open = true
+        row.scrollIntoView({ block: 'nearest' })
+      }
+      if (this.animating) {
+        const track = $('[data-lane="' + i + '"]')
+        if (track) {
+          const area = $('#tracks').getBoundingClientRect(),
+            r = track.getBoundingClientRect()
+          const top = area.top + $('.ruler').offsetHeight
+          if (r.top < top) $('#tracks').scrollTop += r.top - top
+          else if (r.bottom > area.bottom) $('#tracks').scrollTop += r.bottom - area.bottom
+        }
+      }
+    }
+  }
+  changeAngle(i, value, snap) {
+    changeAngle(this, i, value, snap)
+  }
+  tab(folded, animate = false, labels = false) {
+    this.labelling = labels
+    stage.classList.toggle('labelling', labels)
+    $('#timeline').hidden = true
+    $s('.steps [data-cmd=labels]').classList.toggle('active', labels)
+    if (labels) this.arranging = false
     this.animator.stop()
     this.animating = animate
     if (animate) this.arranging = false
     stage.classList.toggle('animating', animate)
-    $('#motion').hidden = !animate
+    $('#motion').hidden = !animate && !labels
     $s('.steps [data-cmd=animate]').classList.toggle('active', animate)
     $s('.properties').scrollTop = 0
     this.cancel()
     this.animator.picking = null
     this.glueMode = null
-    if (!animate && folded && !this.folded) this.arranging = this.d.paper.length > 1 && !this.d.folds.length
+    if (!labels && !animate && folded && !this.folded)
+      this.arranging = this.d.paper.length > 1 && !this.d.folds.length
     this.folded = folded
     stage.classList.toggle('folded', folded)
     $s('.steps [data-cmd="pattern"]').classList.toggle('active', !folded)
-    $s('.steps [data-cmd="folds"]').classList.toggle('active', folded && !animate)
+    $s('.steps [data-cmd="folds"]').classList.toggle('active', folded && !animate && !labels)
     this.refresh()
   }
   options() {
@@ -300,8 +351,15 @@ export class Editor {
       const row = $s('[data-fold="' + i + '"]')
       if (!row) continue
       for (const input of row.querySelectorAll('input[data-angle]'))
-        if (input !== document.activeElement || input.type === 'range') input.value = +f.angle.toFixed(2)
-      row.classList.toggle('highlight', this.active === i)
+        if (input !== document.activeElement) input.value = +f.angle.toFixed(2)
+      row.classList.toggle('highlight', this.active === i && this.joints.has(i))
+      row.classList.toggle('chosen', this.joints.has(i))
+      row.querySelector('[data-member]').checked = this.joints.has(i)
+      const num = row.querySelector('[data-angle]')
+      num.min = f.hinge?.min ?? -180
+      num.max = f.hinge?.max ?? 180
+      for (const el of row.querySelectorAll('[data-h][type=number]'))
+        if (el !== document.activeElement && f.hinge) el.value = f.hinge[el.dataset.h]
     }
     $s('[data-cmd=undo]').disabled = !this.history.length
     $s('[data-cmd=redo]').disabled = !this.future.length
@@ -311,19 +369,26 @@ export class Editor {
     $('#place').textContent = this.id ? 'Update object' : 'Place object'
     $s('.steps small').textContent = this.d.folds.length || ''
     this.active = clamp(this.active, 0, Math.max(this.d.folds.length - 1, 0))
+    const allowed = this.available()
+    this.joints = new Set([...this.joints].filter((i) => allowed.includes(i)))
+    if (allowed.length) {
+      if (!allowed.includes(this.active)) this.active = [...this.joints][0] ?? allowed[0]
+      if (!this.joints.has(this.active)) this.joints = new Set([this.active])
+    }
     this.options()
-    if (this.animating) {
-      $('#previewHint').textContent = 'Drag to orbit · Scroll to zoom'
+    if (this.animating || this.labelling) {
+      $('#previewHint').textContent = this.labelling
+        ? 'Drag to orbit · Scroll to zoom'
+        : 'Drag a flap to key · Shift-click to select · Right drag to orbit'
       this.animator.refresh()
     }
     foldList(
       this,
       this.d.folds.map(
         (f, i) => `<div data-fold="${i}" class="foldRow">
- <div class="between"><input type="checkbox" data-member="${i}" aria-label="Group fold ${i + 1}"><button class="plain" data-cmd="select">Fold ${i + 1}</button>
+ <div class="between"><input type="checkbox" data-member="${i}" aria-label="Group fold ${i + 1}"><button class="plain" data-cmd="select"><b>${i + 1}</b> Fold ${i + 1} ${f.hinge?.powered ? icon('powered') : f.hinge ? icon('joint') : ''}</button>
  <div class="row"><input data-angle type="number" min="${f.hinge?.min ?? -180}" max="${f.hinge?.max ?? 180}" step="any" aria-label="Angle ${i + 1}">°
  ${button('flip', 'Reverse fold', 'flip')}${button('remove', 'Remove fold', 'delete')}</div></div>
- <input data-angle type="range" min="${f.hinge?.min ?? -180}" max="${f.hinge?.max ?? 180}" step="1" aria-label="Rotate fold ${i + 1}">
  ${hingeUI(f, i)}
  </div>`,
       ),
@@ -331,16 +396,18 @@ export class Editor {
     for (const row of stage.querySelectorAll('.foldRow')) {
       const i = +row.dataset.fold
       wireHinge(this, row, i)
+      row.querySelector('[data-member]').onchange = (ev) => {
+        if (ev.target.checked !== this.joints.has(i)) this.chooseJoint(i, true)
+        ev.target.checked = this.joints.has(i)
+      }
       for (const input of row.querySelectorAll('input[data-angle]')) {
         const apply = () => {
           if (!input.value) return
           this.active = i
-          setFold(this, i, +input.value, input.type === 'range')
+          this.changeAngle(i, +input.value, false)
         }
         input.onfocus = () => {
-          this.active = i
-          this.values()
-          this.render()
+          this.chooseJoint(i, false, true)
         }
         input.oninput = apply
         input.onchange = () => {
@@ -364,12 +431,8 @@ export class Editor {
   }
   render() {
     this.draw()
-    if (this.animating) return this.animator.preview()
-    this.preview.show(
-      this.d,
-      this.model,
-      this.folded ? (this.arranging ? -1 : this.active) : this.tool === 'fold' ? this.active : -1,
-    )
+    if (this.animating || this.labelling) return this.animator.preview()
+    this.preview.show(this.d, this.model, this.folded ? -1 : this.tool === 'fold' ? this.active : -1)
   }
   record(d) {
     this.history.push(d)
@@ -378,7 +441,7 @@ export class Editor {
   }
   adjust(next) {
     try {
-      const model = compile(next)
+      const model = next.folds === this.d.folds && next.clips !== this.d.clips ? this.model : compile(next)
       this.adjusting ??= this.d
       this.d = next
       this.model = model
@@ -392,11 +455,13 @@ export class Editor {
     if (this.adjusting) {
       this.record(this.adjusting)
       this.adjusting = null
+      if (this.animating) this.animator.timeline.build()
       this.values()
     }
   }
   commit(next, record = true) {
     try {
+      next = withIdle(next, this.d)
       let model = compile(next)
       if (model.hinges.some((g) => !g.length)) {
         next = filterFolds(next, (f, i) => model.hinges[i].length)
@@ -404,6 +469,7 @@ export class Editor {
         toast('A crease missed the cardboard and was removed.')
       }
       if (record) this.record(this.d)
+      if (this.d.folds.length !== next.folds.length || this.d.paper !== next.paper) this.joints.clear()
       this.d = next
       this.model = model
       this.strip.reset()
@@ -774,6 +840,30 @@ export class Editor {
       return
     }
     if (e.target.matches('input') && e.key !== 'Enter' && !(e.ctrlKey && e.key === 's')) return
+    if (
+      this.animating &&
+      !$('#timeline').hidden &&
+      $('#library').hidden &&
+      !e.target.matches('input,select') &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      const t = this.animator.timeline
+      const action = {
+        Space: () => this.animator.play(),
+        ArrowRight: () => t.step(1),
+        ArrowLeft: () => t.step(-1),
+        KeyK: () => t.key(),
+        Delete: () => t.remove(),
+        Home: () => t.seek(0),
+      }[e.code]
+      if (action) {
+        e.preventDefault()
+        if (!e.repeat) action()
+        return
+      }
+    }
     if (this.strip.edge && e.key.toLowerCase() === 'r') {
       $('#stripTurn').value = (+$('#stripTurn').value + 15) % 360
       this.strip.snap = false
@@ -811,7 +901,7 @@ export class Editor {
       }
     }
   }
-  click(btn) {
+  click(btn, event) {
     if (!btn) return
     const { cmd, draw, mode, color, brush } = btn.dataset
     if (draw || mode || color || brush) {
@@ -846,6 +936,9 @@ export class Editor {
         break
       case 'exit':
         this.close()
+        break
+      case 'labels':
+        this.tab(true, false, true)
         break
       case 'animate':
         this.tab(true, true)
@@ -906,9 +999,7 @@ export class Editor {
         this.commit(this.angle(i, -this.d.folds[i].angle))
         break
       case 'select':
-        this.active = i
-        this.render()
-        this.values()
+        this.chooseJoint(i, this.multi || event.shiftKey || event.ctrlKey || event.metaKey)
         break
       case 'remove':
         this.commit(filterFolds(this.d, (_, j) => j !== i))
@@ -987,7 +1078,7 @@ export class Editor {
       add.title = 'Add a copy to this cutout'
       add.onclick = () => {
         try {
-          const next = combine(this.d, d)
+          const next = combine(this.d, withIdle(d))
           if (this.commit(next)) {
             this.cancel()
             this.mode = 'cut'

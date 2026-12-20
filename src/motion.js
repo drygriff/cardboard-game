@@ -1,5 +1,7 @@
 // Clip slots refer to fold indices. A null channel leaves that hinge to another
-// clip (or to its original sweep), so imported machines can keep separate clocks.
+// clip (or the starting pose), so imported machines can keep separate clocks.
+import { sample, insertKey } from './keyframes.js'
+export { sample }
 export const states = ['default', 'manual', 'idle', 'walk', 'jump', 'fall']
 export const labels = {
   creature: {
@@ -41,6 +43,16 @@ export function validateMotion(d, check, validateAmmo) {
       'Check animation settings.',
     )
     check(list(c.frames, 48) && c.frames.length > 0, 'Use 1–48 poses per animation.')
+    check(c.ease == null || ['linear', 'smooth', 'hold'].includes(c.ease))
+    if (c.times != null)
+      check(
+        list(c.times, 48) &&
+          c.times.length === c.frames.length &&
+          c.times.every(
+            (t, i) => Number.isFinite(t) && t >= 0 && t <= 1 && (!i || t - c.times[i - 1] > 1e-7),
+          ),
+        'Invalid keyframe times.',
+      )
     for (const frame of c.frames)
       check(
         list(frame, d.folds.length) && frame.every((v) => v === null || small(v)),
@@ -91,20 +103,84 @@ export function filterFolds(d, keep) {
     }))
   return next
 }
-export function sample(c, time, folds) {
-  const n = c.frames.length
-  const u = c.loop ? ((time / c.duration) % 1) * n : Math.min(time / c.duration, 1) * (n - 1)
-  const a = Math.min(n - 1, Math.floor(u)),
-    b = (a + 1) % n
-  const t = u - a
-  return folds.map((f, i) => {
-    const x = c.frames[a][i],
-      y = c.frames[b][i]
-    if (x == null && y == null) return null
-    const h = f.hinge
-    const v = (x ?? f.angle) * (1 - t) + (y ?? f.angle) * t
-    return Math.min(h?.max ?? 180, Math.max(h?.min ?? -180, v))
+// Only editor defaults and old saves need generated keys. All playback uses clips.
+function seedIdle(c, folds, ids) {
+  for (const i of ids) {
+    const { angle, hinge: h } = folds[i]
+    const peak = (h.max - angle) / (2 * (h.max - h.min))
+    const keys = [
+      [0, angle],
+      [peak, h.max],
+      [peak + 0.5, h.min],
+    ]
+    let next = c
+    for (const [time, v] of keys) {
+      if (time >= 1 - 1e-6) continue
+      if (next.frames.length === 48 && !next.times?.some((t) => Math.abs(time - t) < 1e-6)) {
+        // Keep existing timing when the clip has no room for additional columns.
+        next = {
+          ...c,
+          frames: c.frames.map((row, n) => {
+            const values = row.slice()
+            while (values.length <= i) values.push(null)
+            values[i] = n % 2 ? h.max : h.min
+            return values
+          }),
+        }
+        break
+      }
+      next = insertKey(next, time, [[i, v]])
+    }
+    c = next
+  }
+  return c
+}
+export function withIdle(d, previous) {
+  const powered = d.folds.flatMap((f, i) => (f.hinge?.powered ? [i] : []))
+  const clips = [...(d.clips ?? [])]
+  const old = d.folds.some((f) => f.hinge?.speed != null)
+  const creature = tag(d, 'creature')
+  const idle = clips.findIndex((c) => c.state === 'default')
+  const drives = (c, i) => c.frames.some((row) => row[i] != null)
+  let changed = false
+  if (powered.length && (!creature || (old && !clips.length))) {
+    const rates = new Map()
+    for (const i of powered) {
+      const h = d.folds[i].hinge
+      if (idle >= 0 && (!h.speed || clips.some((c) => c.state === 'default' && drives(c, i)))) continue
+      const duration = h.speed ? Math.max(0.1, Math.min(60, (2 * (h.max - h.min)) / h.speed)) : 3
+      if (!rates.has(duration)) rates.set(duration, [])
+      rates.get(duration).push(i)
+    }
+    for (const [duration, ids] of rates) {
+      if (clips.length >= 32) break
+      const name = clips.some((c) => c.name === 'Idle') ? 'Idle ' + (clips.length + 1) : 'Idle'
+      clips.push(
+        seedIdle(
+          { name, state: creature ? 'idle' : 'default', duration, loop: true, frames: [], times: [] },
+          d.folds,
+          ids,
+        ),
+      )
+      changed = true
+    }
+    if (idle >= 0 && previous && d.folds.length === previous.folds.length) {
+      const added = powered.filter(
+        (i) => !previous.folds[i]?.hinge?.powered && !clips.some((c) => drives(c, i)),
+      )
+      if (added.length) {
+        clips[idle] = seedIdle(clips[idle], d.folds, added)
+        changed = true
+      }
+    }
+  }
+  if (!changed && !old) return d
+  const folds = d.folds.map((f) => {
+    if (f.hinge?.speed == null) return f
+    const { speed, ...hinge } = f.hinge
+    return { ...f, hinge }
   })
+  return { ...d, folds, clips }
 }
 export function startMotion(item) {
   item.clock = 0
@@ -134,17 +210,9 @@ export function driveMotors(item, state, dt) {
   }
   const mix = Math.min(1, item.age / 0.18)
   for (const m of item.motors) {
-    const { half, speed, i, mid } = m
-    if (target[i] != null) m.goal = ((target[i] - mid) * Math.PI) / 180
-    else if (tag(d, 'creature') && clips.length) m.goal = ((d.folds[i].angle - mid) * Math.PI) / 180
-    else {
-      m.goal += m.sign * speed * dt
-      if (Math.abs(m.goal) >= half) {
-        m.goal = Math.sign(m.goal) * half
-        m.sign = -Math.sign(m.goal)
-      }
-    }
-    m.pos = m.from + (Math.max(-half, Math.min(half, m.goal)) - m.from) * mix
+    const { half, i, mid } = m
+    const goal = (((target[i] ?? d.folds[i].angle) - mid) * Math.PI) / 180
+    m.pos = m.from + (Math.max(-half, Math.min(half, goal)) - m.from) * mix
   }
   item.age += dt
   item.clock += dt

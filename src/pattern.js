@@ -111,16 +111,15 @@ export function validate(d) {
   for (const { hinge: h, angle } of d.folds)
     if (h != null) {
       check(
-        [h.min, h.max, h.speed].every(Number.isFinite) &&
+        [h.min, h.max].every(Number.isFinite) &&
           h.min >= -180 &&
           h.max <= 180 &&
           h.min <= angle &&
           angle <= h.max &&
           h.max - h.min >= 1 &&
-          h.speed >= 1 &&
-          h.speed <= 360 &&
+          (h.speed == null || (Number.isFinite(h.speed) && h.speed >= 1 && h.speed <= 360)) &&
           typeof h.powered === 'boolean',
-        'Check hinge limits and speed.',
+        'Check hinge limits.',
       )
     }
   validateMotion(d, check, validate)
