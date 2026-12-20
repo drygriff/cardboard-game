@@ -385,6 +385,7 @@ test('a generated person walks without buckling, can jump, go limp and be grabbe
     const id = table.add(describe(person(), 'person'), 0, 0),
       item = table.items.get(id)
     const root = item.bodies[item.creature.root]
+    const standing = item.size.y / 2 + item.model.groups[item.creature.root].position.y
     assert.notEqual(item.creature.root, partFor(item.model, tag(item.d, 'creature')))
     assert.ok(item.creature.hand)
     const act = (type, extra = {}) => table.act('a', { id, type, ...extra })
@@ -393,7 +394,7 @@ test('a generated person walks without buckling, can jump, go limp and be grabbe
     act('drive', { move: [0, -1], yaw: 0 })
     for (let n = 0; n < 120; n++) {
       table.step()
-      assert.ok(root.translation().y > 1.75)
+      assert.ok(root.translation().y > standing * 0.8)
       for (const [i, g] of item.model.groups.entries()) assert.ok(lowest(g, item.bodies[i]).y >= -1e-5)
     }
     assert.ok(root.translation().z < -3)

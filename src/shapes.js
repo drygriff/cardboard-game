@@ -164,6 +164,13 @@ export function combine(d, saved) {
   const shift = new Matrix4().makeTranslation(dx, 0, dy)
   const turn = new Matrix4().makeRotationX(((Number(add.stand) - Number(d.stand)) * Math.PI) / 2)
   const scalePosition = (m) => m.setPosition(new Vector3().setFromMatrixPosition(m).multiplyScalar(k))
+  // Leave space for the unfolded pattern in Cut, but place the folded
+  // models side by side on the same floor regardless of their net sizes.
+  const receiver = compile(d)
+  const offset = receiver.center.clone().sub(model.center)
+  offset.x += (receiver.size.x + model.size.x) / 2 + 0.16
+  offset.y += (model.size.y - receiver.size.y) / 2
+  const place = new Matrix4().makeTranslation(offset.divideScalar(receiver.scale))
   const layout = layouts(add).map((entry, i) => {
     const base = move(interior(model.pieces[i].panels[0]))
     const g = entry?.glue
@@ -174,9 +181,9 @@ export function combine(d, saved) {
         .multiply(shift.clone().invert())
       return { base, pose: pack(pose), glue: { target: g.target + n, src: move(g.src), dst: move(g.dst) } }
     }
-    const offset = vec([dx, dy]).applyAxisAngle(new Vector3(1, 0, 0), (Number(d.stand) * Math.PI) / 2)
-    const s = new Matrix4().makeTranslation(offset)
-    const m = s
+    const sheetOffset = vec([dx, dy]).applyAxisAngle(new Vector3(1, 0, 0), (Number(d.stand) * Math.PI) / 2)
+    const s = new Matrix4().makeTranslation(sheetOffset)
+    const m = place
       .clone()
       .multiply(scalePosition(model.pieces[i].matrix.clone()))
       .multiply(turn)

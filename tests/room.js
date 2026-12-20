@@ -149,10 +149,10 @@ try {
   await guest.waitForFunction(() => document.querySelector('#moveState').textContent === 'idle')
   await host.waitForTimeout(450)
   await host.screenshot({ path: 'qa/room-creature.png' })
-  // Grab the torso of the taller generated figure.
-  await host.mouse.move(550, 320)
+  // Grab the torso at its cottage-relative scale.
+  await host.mouse.move(550, 403)
   await host.mouse.down()
-  await host.mouse.move(564, 315)
+  await host.mouse.move(564, 398)
   await guest.waitForFunction(() => document.querySelector('#moveState').textContent === 'grabbed')
   await host.mouse.up()
   await host.waitForFunction(() => document.querySelector('#inhabit').textContent === 'Occupied')

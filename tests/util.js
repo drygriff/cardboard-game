@@ -29,6 +29,8 @@ export async function page(address = url) {
   await p.waitForSelector('#loading', { state: 'hidden' })
   return p
 }
+export const latestDesign = (p) =>
+  p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs')).entries[0].design)
 export async function count(p, n) {
   await p.click('#settings')
   const result = await p.innerText('#count')

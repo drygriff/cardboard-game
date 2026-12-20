@@ -1,4 +1,4 @@
-import { page, browser, errors } from './util.js'
+import { latestDesign, page, browser, errors } from './util.js'
 import assert from 'node:assert/strict'
 const p = await page()
 const click = (s) => p.click(s)
@@ -64,7 +64,7 @@ try {
   await click('#deleteClip')
   await p.selectOption('#clipList', '1')
   await click('[data-cmd=save]')
-  const d = await p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs'))[0])
+  const d = await latestDesign(p)
   assert.equal(d.folds[0].hinge.max, stop)
   assert.equal(d.folds[1].hinge.max, stop)
   assert.equal(d.folds[2].hinge.max, 10)

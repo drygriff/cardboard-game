@@ -406,7 +406,7 @@ em {
     bottom: 88px;
   }
   .tool {
-    width: 13vw;
+    width: 11.5vw;
   }
   #create {
     font-size: 16px;
@@ -422,6 +422,14 @@ em {
   }
   #selection b {
     max-width: 26vw;
+  }
+}
+@media (max-width: 365px) {
+  #create svg {
+    display: none;
+  }
+  .tool {
+    font-size: 10px;
   }
 }
 /* The cutting room */
@@ -689,19 +697,6 @@ output {
 }
 #angles input::-webkit-inner-spin-button {
   appearance: none;
-}
-#library {
-  position: absolute;
-  top: 78px;
-  right: 16px;
-  padding: 16px;
-  width: min(360px, 90vw);
-  max-height: 70%;
-  overflow: auto;
-  z-index: 2;
-}
-#library section {
-  margin-top: 15px;
 }
 @media (max-width: 1000px), (max-height: 640px) {
   .editorTop {
@@ -1271,14 +1266,6 @@ dialog:has(.preferences) {
 }
 .groupActions {
   justify-content: space-between;
-}
-#library section > div {
-  gap: 8px;
-}
-#library section > div button:first-child {
-  flex: 1;
-  overflow-wrap: anywhere;
-  justify-content: flex-start;
 }
 .animating .foldTop,
 .animating #angleOptions,
@@ -2391,14 +2378,6 @@ dialog:has(.preferences) {
 #fineTune button {
   font-size: 14px;
 }
-#samples {
-  display: flex;
-  justify-content: space-evenly;
-  gap: 4px;
-}
-#samples button {
-  font-size: 14px;
-}
 #guideMap {
   position: absolute;
   inset: 0;
@@ -2554,6 +2533,481 @@ dialog:has(.preferences) {
 #description p {
   overflow-wrap: anywhere;
 }
-#studio #samples {
+
+#description #testDetection {
+  color: var(--green);
+  align-self: start;
+}
+#detectionReport {
+  width: min(520px, 94vw);
+  color: var(--brown);
+}
+#trialSummary {
+  font-size: 14px;
+  line-height: 1.5;
+  background: #f1e4c8;
+  padding: 13px;
+  border-radius: 11px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#detectionReport label {
+  display: grid;
+  gap: 6px;
+}
+#trialNotes {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  resize: vertical;
+  border: 2px solid #d4bf9d;
+  border-radius: 10px;
+  padding: 10px;
+  background: #fffaf0;
+  user-select: text;
+}
+/* Design library */
+#library {
+  width: min(1110px, 96vw);
+  height: min(810px, 94dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+#library header,
+#library footer {
+  padding: 15px 20px;
+  flex: none;
+}
+#library header {
+  border-bottom: var(--edge);
+}
+#libTitle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: clamp(24px, 3vw, 35px) Lilita;
+}
+#libTitle svg {
+  background: #237665;
+  color: #fff3cf;
+  border: var(--edge);
+  border-radius: 12px;
+  padding: 6px;
+  height: 42px;
+  width: 42px;
+  transform: rotate(-5deg);
+}
+#library header .row {
+  gap: 10px;
+}
+#library :is(header, footer) button:not(.plain) {
+  min-height: 36px;
+  font-size: 14px;
+  border-radius: 12px;
+  box-shadow: 0 2px var(--brown);
+  padding: 0 12px;
+}
+#library :is(header, footer) button svg {
+  width: 18px;
+  height: 18px;
+}
+#library header .libClose {
+  margin-left: 6px;
+}
+#library .libClose svg {
+  width: 23px;
+  height: 23px;
+}
+.libBody,
+.libMain {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.libBody aside {
+  flex: none;
+  width: clamp(186px, 21vw, 227px);
+  padding: 17px 12px;
+  background: #f3e4c6;
+  border-right: 2px solid #cbb18a;
+  overflow: auto;
+}
+#collections,
+#folders {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#folders > div,
+.folderHead {
+  display: flex;
+  align-items: center;
+}
+#library aside .plain {
+  text-align: left;
+  justify-content: start;
+  gap: 9px;
+  min-width: 0;
+  background: transparent;
+  padding: 8px;
+}
+#library aside .plain:hover {
+  background: #fff2da;
+}
+#library aside .plain.active {
+  background: var(--gold);
+}
+#library aside svg {
+  width: 19px;
+  height: 19px;
+}
+#library aside span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#library aside small {
+  opacity: 0.72;
+}
+#folders button:first-child {
+  flex: 1;
+}
+#folders button[data-folder] {
+  padding: 4px;
+}
+.folderHead {
+  margin: 16px 0 7px;
+  padding: 12px 0 0 8px;
+  justify-content: space-between;
+  border-top: 1px solid #cbb18a;
+}
+.folderHead h3 {
+  font-size: 12px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+#folders p {
+  font-size: 13px;
+  color: #775939;
+  padding: 0 8px;
+  line-height: 1.5;
+}
+.libMain {
+  flex-direction: column;
+  background: #fff9eb;
+}
+.libTools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 18px 8px;
+}
+.libTools label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+}
+.libTools label svg {
+  width: 18px;
+  height: 18px;
+  position: absolute;
+  left: 12px;
+  color: #7c664e;
+}
+#library #findDesign,
+#sortDesigns,
+#libraryAction select {
+  border: 1.5px solid #cbb18a;
+  background: #fffdfa;
+  font-size: 14px;
+  height: 38px;
+  border-radius: 11px;
+}
+#library #findDesign {
+  width: 100%;
+  padding-left: 38px;
+}
+#sortDesigns,
+#libraryAction select {
+  padding: 0 8px;
+}
+#libNotice {
+  margin: 0 18px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: var(--green);
+}
+#cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(177px, 100%), 1fr));
+  align-content: start;
+  gap: 14px;
+  overflow: auto;
+  padding: 10px 18px 18px;
+  overscroll-behavior: contain;
+}
+#cards > p {
+  grid-column: 1/-1;
+  text-align: center;
+  padding: 40px 16px;
+}
+.designCard {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  background: #fffdfa;
+  border: 1.5px solid #d0b995;
+  box-shadow: 0 3px #e9d7b9;
+  border-radius: 16px;
+  min-width: 0;
+  padding: 6px;
+  gap: 4px;
+}
+.designCard:focus-within,
+.designCard:hover {
+  border-color: #876746;
+}
+#library .designCard .plain {
+  background: transparent;
+}
+#library .libOpen {
+  min-width: 0;
+  grid-column: 1/-1;
+  padding: 0;
+  display: block;
+  text-align: left;
+}
+.libOpen strong,
+.libOpen small {
+  display: block;
+  margin: 7px 5px 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 16px;
+}
+.libOpen small {
+  margin-top: 0;
+  color: #785e42;
+  font-size: 12px;
+  font-weight: 800;
+}
+.thumb {
+  display: flex;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.68;
+  border-radius: 11px;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(#49371b1c 0.9px, transparent 1px) 0 0/11px 11px,
+    #e0efe7;
+}
+.designCard:nth-child(4n + 2) .thumb {
+  background-color: #ffedcd;
+}
+.designCard:nth-child(4n + 3) .thumb {
+  background-color: #fbe4dc;
+}
+.designCard:nth-child(4n + 4) .thumb {
+  background-color: #e5e9f9;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  object-fit: contain;
+  filter: drop-shadow(1px 4px 2px #39281f30);
+}
+.thumb svg {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 14px;
+  height: 14px;
+  color: #69543f;
+}
+#library .libAdd {
+  color: #176b5b;
+  justify-self: start;
+  font-size: 13px;
+  padding: 3px 9px 3px 6px;
+}
+#library .libAdd svg {
+  width: 16px;
+  height: 16px;
+}
+#library .designCard .plain:not(.libOpen):hover {
+  background: #f2e4c8;
+}
+#library footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: var(--edge);
+  font-size: 13px;
+}
+#library footer span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #785e42;
+}
+#library footer strong {
+  color: var(--brown);
+  font-size: 15px;
+  margin-left: 5px;
+}
+#libraryAction form,
+#libraryAction label {
+  display: grid;
+  gap: 14px;
+}
+#libraryAction label {
+  gap: 4px;
+  font-size: 14px;
+}
+#libraryAction .row {
+  justify-content: space-between;
+  gap: 6px;
   flex-wrap: wrap;
+}
+#libraryAction .primary {
+  margin-left: auto;
+}
+#libraryAction input {
+  font-size: 16px;
+}
+#libraryAction #libDelete,
+#libraryAction [role='alert'] {
+  color: #9e3423;
+}
+@media (max-width: 750px) {
+  #library {
+    border-radius: 15px;
+  }
+  #library header,
+  #library footer {
+    padding: 9px 10px;
+    gap: 4px;
+  }
+  #libTitle {
+    font-size: 21px;
+  }
+  #libTitle svg,
+  #library footer span {
+    display: none;
+  }
+  .libBody {
+    flex-direction: column;
+  }
+  #library aside {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 6px 8px;
+    gap: 6px;
+    border-bottom: 1px solid #cbb18a;
+    border-right: none;
+  }
+  #collections,
+  #folders {
+    display: flex;
+    white-space: nowrap;
+  }
+  #folders p,
+  .folderHead h3 {
+    display: none;
+  }
+  #library aside .plain {
+    padding: 6px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #library aside small {
+    display: none;
+  }
+  .folderHead {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    order: -1;
+  }
+  #library header .row {
+    gap: 5px;
+  }
+  #library :is(header, footer) button:not(.plain) {
+    padding: 0 7px;
+    gap: 4px;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  #library header .libClose {
+    margin: 0;
+    padding: 3px;
+  }
+  #library footer {
+    justify-content: space-between;
+  }
+  .libTools,
+  #cards {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  #cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(142px, 100%), 1fr));
+    padding-top: 3px;
+  }
+  .libOpen strong {
+    font-size: 14px;
+  }
+  .libOpen small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 500px) {
+  #library #sortDesigns {
+    max-width: 110px;
+    font-size: 12px;
+  }
+  #library header button:not(.libClose) svg {
+    display: none;
+  }
+  #library #findDesign {
+    font-size: 13px;
+  }
+}
+@media (max-height: 480px) {
+  #library {
+    height: 100dvh;
+    width: 100vw;
+    border-radius: 0;
+  }
+  #library header,
+  #library footer {
+    padding: 5px 10px;
+  }
+  #libTitle svg {
+    display: none;
+  }
+  .libTools {
+    padding: 5px 10px;
+  }
+  #cards {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    padding: 3px 10px 9px;
+    gap: 8px;
+  }
+  .thumb {
+    aspect-ratio: 2.35;
+  }
 }

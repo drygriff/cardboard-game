@@ -103,7 +103,7 @@ function pine(scale) {
       .reverse()
       .map(([x, y]) => [1000 - x, y]),
   )
-  const { d, fold, fill, pen } = craft('Evergreen', scale, true, shape)
+  const { d, fold, fill, pen } = craft(scale < 1 ? 'Small evergreen' : 'Evergreen', scale, true, shape)
   fill('#218264', shape)
   fill('#a66337', rect(466, 562, 68, 80))
   fill('#ca8e51', rect(392, 628, 216, 23))

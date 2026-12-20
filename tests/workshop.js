@@ -1,4 +1,4 @@
-import { page, browser, errors, draw, count } from './util.js'
+import { latestDesign, page, browser, errors, draw, count } from './util.js'
 import assert from 'node:assert/strict'
 const p = await page()
 const snap = async (name) => {
@@ -9,7 +9,7 @@ const number = async (sel, value) => {
   await p.fill(sel, String(value))
   await p.press(sel, 'Enter')
 }
-const design = async () => p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs'))[0])
+const design = async () => latestDesign(p)
 try {
   await p.click('#settings')
   await p.locator('[data-pref=rotate]').press('ArrowRight')

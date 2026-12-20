@@ -6,13 +6,12 @@ import { $, icon, toast } from './icons.js'
 import { Colours, colourUI } from './colours.js'
 import { Preview } from './preview.js'
 import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, compile } from './pattern.js'
-import { walker } from './examples.js'
+import { DesignLibrary, libraryUI } from './library.js'
 import { timelineUI } from './timeline.js'
 import { jointUI, wireScene, changeAngle } from './joints.js'
 import { Description, describeUI } from './describe-ui.js'
-import { examplesForDescription } from './describe.js'
 import { Animator } from './animator.js'
-import { regular, combine } from './shapes.js'
+import { regular } from './shapes.js'
 import { filterFolds, withIdle } from './motion.js'
 import { foldList, scrubNumbers } from './controls.js'
 import { StripTool, stripUI } from './strip-tool.js'
@@ -66,7 +65,7 @@ const html = `
  ${button('undo', 'Undo (Ctrl Z)', 'undo')}${button('redo', 'Redo (Ctrl Y)', 'redo')}</div>
  <div class="steps row"><button class="plain active" data-cmd="pattern">${icon('cut')} Cut</button><button class="plain" data-cmd="folds">${icon('box')} Fold <small></small></button><button class="plain" data-cmd="describe">${icon('tags')} Describe</button>
  <details id="advanced"><summary>Advanced ${icon('down')}</summary><nav><button class="plain" data-cmd="animate">${icon('animate')} Animate</button><button class="plain" data-cmd="labels">${icon('tags')} Labels</button></nav></details></div>
- <div class="row">${button('new', 'New sheet', 'new')}${button('load', 'Saved designs', 'folder')}${button('save', 'Save to this browser', 'save')}<button class="primary" id="place" data-cmd="place">Place object</button></div>
+ <div class="row">${button('new', 'New sheet', 'new')}${button('load', 'Design library', 'folder')}${button('save', 'Save to this browser', 'save')}<button class="primary" id="place" data-cmd="place">Place object</button></div>
 </div>
 <div class="work">
  <aside class="tools">${Object.entries(tools)
@@ -123,7 +122,14 @@ const html = `
  </section>
  </aside>
 </div>
-<div id="library" class="paper" hidden><div class="between"><h2>Saved designs</h2>${button('dismiss', 'Close', 'close')}</div><section></section><div id="samples"><button class="plain" data-example="person">${icon('users')} Paper pal</button><button class="plain" data-example="dog">${icon('grab')} Patch the pup</button></div><button id="walker" class="plain">${icon('animate')} Try Skitter · creature example</button></div>
+${libraryUI}
+<dialog id="detectionReport" aria-labelledby="trialTitle">
+<header><h2 id="trialTitle">Detection test</h2><button class="plain" id="closeReport" aria-label="Close">${icon('close')}</button></header>
+<p id="trialSummary"></p>
+<label>What should happen?<textarea id="trialNotes" rows="3" maxlength="3000" placeholder="The two short creases should both bend the left knee…"></textarea></label>
+<p>Includes the input, predictions, current sheet and embedded payloads. Share the JSON file for debugging. Nothing is uploaded.</p>
+<button id="exportReport" class="primary">${icon('download')} Export detection report</button>
+</dialog>
 `
 function trace(c, points, close = false) {
   c.beginPath()
@@ -160,6 +166,7 @@ export class Editor {
     wireScene(this)
     this.animator = new Animator(this)
     this.description = new Description(this)
+    this.library = new DesignLibrary(this)
     stage.addEventListener('pointerdown', (ev) => {
       if (!ev.target.closest('#advanced')) $('#advanced').open = false
     })
@@ -220,6 +227,7 @@ export class Editor {
     $('#foldDetails').classList.remove('active')
     $('#foldDetails').setAttribute('aria-pressed', false)
     this.id = item?.id
+    this.file = (!item && this.draft && this.draftFile) || {}
     this.d = withIdle(structuredClone(item?.d || this.draft || sheet()))
     this.strip.reset()
     this.colours.open(this.d)
@@ -246,13 +254,17 @@ export class Editor {
     this.tab(false)
   }
   close(placed = false) {
-    if (!this.id) this.draft = placed ? null : this.d
+    if (!this.id) {
+      this.draft = placed ? null : this.d
+      this.draftFile = placed ? null : this.file
+    }
     this.animator.reset()
     this.description.stop()
     this.open = false
     stage.hidden = true
     $('#hud').hidden = false
-    $('#library').hidden = true
+    this.library.close()
+    $('#detectionReport').close()
     this.preview.gesture = null
     this.preview.clear()
     this.closed()
@@ -465,7 +477,7 @@ export class Editor {
     this.preview.show(this.d, this.model, this.folded ? -1 : this.tool === 'fold' ? this.active : -1)
   }
   record(d) {
-    this.history.push(d)
+    this.history.push({ d, file: this.file })
     if (this.history.length > 65) this.history.shift()
     this.future = []
   }
@@ -489,9 +501,9 @@ export class Editor {
       this.values()
     }
   }
-  commit(next, record = true) {
+  commit(next, record = true, file = this.file) {
     try {
-      next = withIdle(next, this.d)
+      next = withIdle(next, file === this.file ? this.d : undefined)
       let model = compile(next)
       if (model.hinges.some((g) => !g.length)) {
         next = filterFolds(next, (f, i) => model.hinges[i].length)
@@ -499,6 +511,7 @@ export class Editor {
         toast('A crease missed the cardboard and was removed.')
       }
       if (record) this.record(this.d)
+      this.file = file
       if (this.d.folds.length !== next.folds.length || this.d.paper !== next.paper) this.joints.clear()
       this.d = next
       this.model = model
@@ -515,8 +528,9 @@ export class Editor {
     const a = redo ? this.future : this.history,
       b = redo ? this.history : this.future
     if (a.length) {
-      b.push(this.d)
-      this.commit(a.pop(), false)
+      b.push({ d: this.d, file: this.file })
+      const entry = a.pop()
+      this.commit(entry.d, false, entry.file)
     }
   }
   fit() {
@@ -865,6 +879,10 @@ export class Editor {
     }
   }
   key(e) {
+    if (stage.querySelector('dialog[open]')) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
+      return
+    }
     if (e.target.matches('input') && e.key === 'Escape') {
       e.target.blur()
       return
@@ -873,7 +891,6 @@ export class Editor {
     if (
       this.animating &&
       !$('#timeline').hidden &&
-      $('#library').hidden &&
       !e.target.matches('input,select') &&
       !e.ctrlKey &&
       !e.metaKey &&
@@ -915,8 +932,7 @@ export class Editor {
         return
       }
       if (this.colours.picking) return this.colours.toggle()
-      if (!$('#library').hidden) $('#library').hidden = true
-      else if (this.stroke || this.erasing || this.strip.edge) this.cancel()
+      if (this.stroke || this.erasing || this.strip.edge) this.cancel()
       else this.close()
     }
     if (e.key === 'Enter') {
@@ -927,7 +943,7 @@ export class Editor {
       const k = e.key.toLowerCase()
       if (['z', 'y', 's'].includes(k)) {
         e.preventDefault()
-        if (k === 's') this.save()
+        if (k === 's') this.library.save()
         else this.undo(k === 'y' || e.shiftKey)
       }
     }
@@ -1004,7 +1020,7 @@ export class Editor {
         this.cancel()
         this.mode = 'keep'
         this.animator.reset()
-        this.commit(sheet())
+        this.commit(sheet(), true, {})
         this.fit()
         this.tab(false)
         break
@@ -1047,13 +1063,10 @@ export class Editor {
         this.commit(filterFolds(this.d, (_, j) => j !== i))
         break
       case 'load':
-        this.library()
-        break
-      case 'dismiss':
-        $('#library').hidden = true
+        this.library.show()
         break
       case 'save':
-        this.save()
+        this.library.save()
         break
       case 'place':
       case 'copy':
@@ -1065,101 +1078,6 @@ export class Editor {
     }
   }
   saved() {
-    try {
-      return JSON.parse(localStorage.getItem('cardboard.designs')) || []
-    } catch {
-      return []
-    }
-  }
-  store(list) {
-    try {
-      localStorage.setItem('cardboard.designs', JSON.stringify(list))
-      return true
-    } catch {
-      toast('This browser could not save the design.')
-      return false
-    }
-  }
-  save() {
-    const list = this.saved()
-    list.unshift(this.d)
-    if (this.store(list)) toast('Saved to this browser.')
-  }
-  library() {
-    const list = this.saved(),
-      section = $s('#library section')
-    $('#library').hidden = false
-    for (const b of stage.querySelectorAll('[data-example]'))
-      b.onclick = () => {
-        this.cancel()
-        this.animator.reset()
-        if (this.commit(examplesForDescription(b.dataset.example))) {
-          this.mode = 'cut'
-          this.preview.reset()
-          this.preview.pitch = 0.2
-          this.fit()
-          this.tab(true, false, false, true)
-          $('#library').hidden = true
-          $('#answer').value = b.dataset.example
-          $('#answer').select()
-        }
-      }
-    $('#walker').onclick = () => {
-      this.cancel()
-      this.animator.reset()
-      this.animator.index = 1
-      if (this.commit(walker())) {
-        this.mode = 'cut'
-        this.fit()
-        this.tab(true, true)
-        $('#library').hidden = true
-      }
-    }
-    section.textContent = list.length ? '' : 'Use the save button to keep designs here.'
-    list.forEach((d, i) => {
-      const row = document.createElement('div')
-      row.className = 'between'
-      row.innerHTML = '<button class="plain"></button>' + button('forget', 'Delete saved design', 'delete')
-      row.firstChild.textContent = d.name + ' · ' + d.folds.length + ' folds'
-      row.firstChild.onclick = () => {
-        this.cancel()
-        this.animator.reset()
-        if (this.commit(d)) {
-          this.tab(false)
-          this.fit()
-          $('#library').hidden = true
-        }
-      }
-      const add = document.createElement('button')
-      add.textContent = 'Add'
-      add.title = 'Add a copy to this cutout'
-      add.onclick = () => {
-        try {
-          const next = combine(this.d, withIdle(d))
-          if (this.commit(next)) {
-            this.cancel()
-            this.mode = 'cut'
-            this.tab(false)
-            this.fit()
-            $('#library').hidden = true
-            toast('Added an independent copy. Arrange it in Fold.')
-          }
-        } catch (error) {
-          toast(error.message)
-        }
-      }
-      row.insertBefore(add, row.lastChild)
-      row.lastChild.onclick = () => {
-        if (row.dataset.confirm) {
-          list.splice(i, 1)
-          this.store(list)
-          this.library()
-        } else {
-          row.dataset.confirm = 'yes'
-          row.lastChild.textContent = 'Delete?'
-        }
-      }
-      section.append(row)
-    })
+    return this.library.saved()
   }
 }

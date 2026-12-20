@@ -390,6 +390,7 @@ function bind() {
       else setTool(action)
     }
     if (key === 'c') $('#create').click()
+    if (key === 'l') $('#browse').click()
     if (key === 'h') view.home()
     if (key === '?') help()
     if (key === 'e') act('edit')
@@ -400,6 +401,11 @@ function bind() {
     if (key === 'r') act('ragdoll')
     if (key === 'x') act('fire')
   })
+  $('#browse').onclick = () => {
+    release()
+    editor.show()
+    editor.library.show()
+  }
   $('#create').onclick = () => {
     release()
     editor.show()
@@ -436,7 +442,7 @@ function help() {
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
  <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
- <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
+ <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }
 function settings() {

@@ -24,7 +24,9 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `pattern.js` | Validate the design, split polygons at creases, triangulate, derive adjacency, propagate fold transforms and apply glue. |
 | `assembly.js` | Group rigid panels into bodies. Create revolute joint descriptions at the midpoint of each allowed arc. Reassociate islands after cuts. |
 | `shapes.js`, `strip-tool.js` | Regular polygon construction, edge picking, unfolded strips, 3D fit and merging saved designs. |
-| `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging, library and placement. |
+| `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging and placement. |
+| `catalog.js`, `library.js`, `thumbnail.js`, `files.js` | Browser persistence, import validation, built-ins, folded previews and JSON downloads. |
+| `detection.js`, `replay.js` | Capture and reproduce automatic detection independently of the player's library. |
 | `animator.js`, `timeline.js`, `keyframes.js` | Clip and label editing, timeline gestures, interpolation and retiming. |
 | `preview.js`, `joints.js` | Fixed camera reference, flap dragging, joint selection, projected hinge arcs and point picking. |
 | `vocabulary.js`, `describe.js`, `describe-ui.js` | Expand words to behaviour, apply a single undoable edit, preview and correct the answer. |
@@ -37,7 +39,7 @@ Use `Editor.commit` for one discrete edit. For continuous input use `adjust` and
 
 ## Design format and compatibility
 
-Version 1 designs are plain serializable objects. `cardboard.designs` stores a list in browser local storage and `cardboard.controls` stores preferences. Existing saves may omit the optional fields described below. Tables and in-progress animation phases are session state.
+Version 1 designs are plain serializable objects. `cardboard.designs` stores a version 2 library in browser local storage and `cardboard.controls` stores preferences. Existing saves may omit the optional fields described below. Tables and in-progress animation phases are session state.
 
 - Paper is a polygon-clipping multi-polygon with closed rings. Sheet coordinates increase right and down. The initial mat is 1000 × 760, centred at (500, 380). Long strips and inserted patterns can extend past it within ±5000. A sheet unit spans `0.0068 * scale` table units. Flat sheet XY maps to world XZ before Stand upright.
 - A fold contains endpoints, a signed angle in degrees and an optional hinge with min, max and powered. Legacy speed fields are accepted on read. `withIdle` converts untracked sweeps to ordinary clips, grouping matching periods and clamping duration to 0.1–60 seconds. New machines start with a three-second Idle loop. The saved trigger for a machine’s automatic clip is `default`. The optional group name is presentation metadata. Bulk edits write the individual folds. Optional piece indices prevent a long pre-existing stroke from creasing an imported island.
@@ -47,6 +49,18 @@ Version 1 designs are plain serializable objects. `cardboard.designs` stores a l
 - Default clips run on the shared object clock. Creature idle clips supply a baseline. A more specific state or a manually selected clip writes its own channels over the baseline. Later clips for the same state win on overlapping channels. State changes blend over 180 ms. The physics solver applies the targets within hinge limits. Walking also checks the lowest surface of every connected body against the mat. Optional IK adjusts terminal chains near contact.
 - Labels bind to a piece and optionally a panel via an interior point. XYZ offsets are relative to a rigid body's starting centre in table units. Yaw and pitch are degrees. A launcher embeds one validated design snapshot. A payload cannot contain a launcher. The first label of each kind controls the combined design.
 - `combine` clones the inserted design, translates and scales its cutting pattern and ink, transforms layout and glue frames, disambiguates group names, offsets indices and pads channels. Imported copies have no link to the library. Combined designs share one thickness and global scale.
+
+### Library and compatibility
+
+The library stores `{ version: 2, folders, entries }`. Each entry has a local ID, folder name (empty for unfiled) and a version 1 design. Load the earlier array format lazily with deterministic IDs so the first Save updates the right entry even with duplicate names. Persist an entire update with a single localStorage write. The editor keeps its save identity alongside undo history and separate from the table item ID. Keep the built-in templates, cached thumbnails and file identities out of exported designs, payloads and multiplayer data.
+
+Individual exports use raw design JSON. The version 1 `BoardSlop library` envelope holds folders and entries without IDs. Validate every file in a batch, including embedded payloads, before writing. Generate fresh local identities on import. Test with `node --test tests/catalog.test.js` and `node tests/library.js` after building.
+
+### Reproduce detection feedback
+
+Run `node replay.js "example detection.json"` with one or more player-provided files. The replay uses the original input and answer and the relevant embedded payload. It prints the current guesses, suggested crease segments, assignments after accepting them and the sheet at export. Changed sections indicate where the algorithm now differs from the recorded run. A difference may be the intended improvement. Use the notes and manual corrections to decide which assertions to add to `tests/description.test.js`. Keep private reports in the ignored `qa/` directory.
+
+The version 1 `BoardSlop detection` envelope stores `input`, `answer`, `result`, `current` and `notes`. The automatic result is captured before manual tuning. In-memory trials follow the description through corrections and undo. Ordinary library saves contain only the current design. After reopening, a fresh test uses that saved state as input. A static description intentionally suppresses proposals.
 
 ### Extending Describe
 

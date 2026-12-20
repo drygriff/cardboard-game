@@ -1,4 +1,4 @@
-import { page, browser, errors, draw, count } from './util.js'
+import { latestDesign, page, browser, errors, draw, count } from './util.js'
 import assert from 'node:assert/strict'
 const p = await page()
 const click = (sel) => p.click(sel)
@@ -6,7 +6,7 @@ const number = async (sel, n) => {
   await p.fill(sel, String(n))
   await p.press(sel, 'Enter')
 }
-const latest = () => p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs'))[0])
+const latest = () => latestDesign(p)
 const save = async () => {
   await click('[data-cmd=save]')
   return latest()

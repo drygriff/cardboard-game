@@ -1,4 +1,4 @@
-import { page, browser, errors, draw, count } from './util.js'
+import { latestDesign, page, browser, errors, draw, count } from './util.js'
 import assert from 'node:assert/strict'
 const p = await page()
 const click = (s) => p.click(s)
@@ -8,7 +8,7 @@ const snap = async (name) => {
 }
 const save = async () => {
   await click('[data-cmd=save]')
-  return p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs'))[0])
+  return latestDesign(p)
 }
 const answer = async (text) => {
   await p.fill('#answer', text)
@@ -77,6 +77,7 @@ try {
   assert.deepEqual(retuned.labels[0].parts.head, d.labels[0].parts.head)
   await click('#place')
   await click('#inhabit')
+  await p.waitForSelector('#pilot')
   await p.keyboard.down('w')
   await p.waitForFunction(() => document.querySelector('#moveState').textContent === 'walk')
   await snap('walking-pal')

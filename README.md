@@ -4,11 +4,11 @@
 
 A 3D cardboard sandbox for one to four players. It opens on a solo worktable. All six starter pieces use editable patterns. Try pinning the cottage wall with **2**, then hit **1** and drag its green door. Double-click the cottage to see the hinge on Fold 6.
 
-**Try a creature** with **Create → folder → Try Skitter → Place object → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
+**Try a creature** with **Library → Skitter → Place object → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
 
 ## Cut → Fold → Describe
 
-Try **Create → folder → Paper pal**, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch the pup** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
+Try **Library → Paper pal**, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
 
 In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. You can also go straight to Save or Place. A description is optional.
 
@@ -39,7 +39,25 @@ Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle
 
 Drag a number sideways to change it. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
 
-Use the save icon to keep designs in this browser and the folder icon to reopen them. Click a saved name to open that pattern, or click **Add** to insert an independent copy alongside your current cutout. The copy retains its ink, fold groups, hinge settings, glue, clips and labels. No changes sync back to the original. Use Fold → Arrange & glue to move it. The combined cutout shares one Size and Stand upright setting. Imported geometry is scaled and oriented to preserve its starting shape. Save before closing an edit you want to keep. Tables are session-only. A new unfinished sheet stays available through Create until placed or the page is reloaded.
+## Design library
+
+Open **Library** on the table with **L**, or click the folder in the editor. Search by name, description, folder or label. **Built-in** contains the six objects from the starting table, Paper pal, Patch and Skitter. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
+
+- **Open** a design by clicking its picture or name. This replaces the current sheet. Undo brings the old sheet back.
+- **Add** puts an independent copy alongside your cutout. It keeps the ink, crease groups, hinge settings, glue, clips, labels and embedded payloads. Use **Fold → Arrange & glue** to attach the pieces. Both designs share the sheet's Size and Upright settings. Where two labels have the same behaviour, the first one controls the combined object.
+- **Save** with the disk button or Ctrl/Cmd + S. The first save of a new sheet, table object or built-in creates a personal design. Subsequent saves in that editing session update it. Use **Save a copy** in the library to keep the original and continue editing a separate version.
+- Create a folder with the folder-plus button. Use **…** on a card to rename, move, duplicate, export or delete a design. Deleting a folder leaves its contents in **My designs**. You can copy a built-in, but the original always stays available.
+- **Export sheet** downloads the current cutout even if you haven't saved it. **Export all** backs up your personal designs and folder structure. **Import** accepts one or more BoardSlop JSON files. You can also drop them on the library. Individual files go into the selected folder. Backups bring their own folders. Imports create new copies, even for identical names.
+
+Saves live in this browser on this site. Keep a downloaded backup before clearing site data or switching devices. The table itself lasts for the session. An unfinished new sheet stays available through Create until placed or reloaded.
+
+## Share a detection example
+
+1. Draw or open a design and enter your words in **Describe**. Choose **Test detection** for a read-only trial. It shows the automatic assignments and what accepting any suggested creases would do.
+2. For a visual check, use **Bring to life**. Look at the dashed suggestions, preview the movement or use **Adjust parts**. Feel free to accept or decline the creases and correct the guesses.
+3. In **Test detection**, write what should have happened. A note like “creases 3 and 4 form one knee” helps. Choose **Export detection report** and attach the JSON file to the chat. You can share several examples together.
+
+The report includes the source design, answer, automatic result, proposed creases, predicted result after accepting them, current sheet and notes. This can include embedded projectile designs. Nothing is sent automatically. Export before pressing **Detect again** or reopening the design to preserve the original attempt. Importing a report restores its starting sheet for a fresh test.
 
 ## Edge strips and fold groups
 
@@ -120,7 +138,7 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Ctrl/Cmd + Z on the table | Restore your last deletion, including its pose and pin state. Each player can undo up to 20 deletions until leaving or resetting the table |
 | F, Delete | Toggle pin or remove selected piece |
 | 1–5 | Grab, Pin, Copy, Edit, Delete |
-| C, E | Create or edit selected piece |
+| C, E, L | Create, edit the selected piece or browse the library |
 | Right drag or drag empty space | Orbit |
 | Shift + drag empty space or middle drag | Pan |
 | Scroll, H | Zoom or reset camera |

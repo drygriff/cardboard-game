@@ -6,6 +6,8 @@ import { compile, poseFrame } from './pattern.js'
 import { rig } from './assembly.js'
 import { partFor, direction } from './creatures.js'
 import { describe } from './describe.js'
+import { predictions, detectionReport, summary } from './detection.js'
+import { download } from './files.js'
 import { partNames, roleNames } from './anatomy.js'
 import { anchorAt, worldPoint, pointLabel, suggestCreases } from './features.js'
 
@@ -14,6 +16,7 @@ export const describeUI = `<section id="description" hidden>
 <input type="text" id="answer" maxlength="120" autocomplete="off" placeholder="A fast dog…">
 <button id="applyWords" class="primary">Bring to life ${icon('arrow')}</button>
 <div id="answerResult"></div>
+<button class="plain" id="testDetection">${icon('test')} Test detection</button>
 </section>`
 const names = {
   person: 'Person',
@@ -35,6 +38,9 @@ const instructions = 'Drag to orbit · Scroll to zoom'
 export class Description {
   constructor(e) {
     this.e = e
+    this.trials = new WeakMap()
+    $('#testDetection').onclick = () => this.report()
+    $('#closeReport').onclick = () => $('#detectionReport').close()
     $('#answer').onkeydown = (ev) => {
       if (ev.key === 'Enter') {
         ev.preventDefault()
@@ -50,6 +56,44 @@ export class Description {
       ev.preventDefault()
       this.setRole(+target.dataset.pin)
     }
+  }
+  report() {
+    const current = this.e.d
+    const answer = $('#answer').value.trim()
+    if (!answer) {
+      toast('Type what it is to test detection.')
+      $('#answer').focus()
+      return
+    }
+    this.pause()
+    this.render()
+    const trial = answer === current.description?.text && this.trials.get(current.description)
+    const input = trial?.input ?? current
+    const payload = tag(input, 'launcher')?.ammo
+    const saved = trial ? (payload ? [payload] : []) : this.e.saved()
+    const result = predictions(input, answer, saved, trial?.automatic)
+    const source = trial
+      ? 'From the start of this detection, before your corrections.'
+      : 'A fresh test on the current sheet. No changes applied.'
+    $('#trialSummary').textContent = [
+      '“' + answer + '” · ' + source,
+      summary(result.automatic),
+      result.suggestions.length + ' suggested crease' + (result.suggestions.length === 1 ? '' : 's'),
+      result.accepted && 'If accepted\n' + summary(result.accepted),
+      result.error,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    const notes = $('#trialNotes')
+    notes.value = trial?.notes ?? ''
+    notes.oninput = () => {
+      if (trial) trial.notes = notes.value
+    }
+    $('#exportReport').onclick = () => {
+      download(current.name + ' detection', detectionReport(input, answer, result, current, notes.value))
+      $('#detectionReport').close()
+    }
+    $('#detectionReport').showModal()
   }
   changed() {
     const s = this.e.d.description
@@ -89,7 +133,13 @@ export class Description {
   apply(opts = {}, play = true) {
     try {
       const e = this.e
-      const next = describe(e.d, $('#answer').value, e.saved(), opts)
+      const input = e.d
+      const next = describe(input, $('#answer').value, e.saved(), opts)
+      const correcting = (opts.parts || opts.suggest) && next.description.text === input.description?.text
+      const trial = correcting && this.trials.get(input.description)
+      // A reopened save has no recorded run. Recompute its predictions
+      // from the pre-edit sheet, keeping the manual fix out of the baseline.
+      this.trials.set(next.description, trial || { input, automatic: correcting ? undefined : next })
       this.pause()
       this.picking = null
       if (!opts.parts && !opts.suggest) {
@@ -212,7 +262,11 @@ export class Description {
       <nav id="fineTune"><button class="plain" data-cmd="animate">${icon('animate')} Animate</button><button class="plain" data-cmd="labels">${icon('tags')} Labels</button></nav>`
     if ($('#suggest')) {
       $('#suggest').onclick = () => this.apply({ suggest: true, ammo: weapon?.ammo })
-      $('#decline').onclick = () => this.e.commit({ ...d, description: { ...s, declined: true } })
+      $('#decline').onclick = () => {
+        const description = { ...s, declined: true }
+        if (this.trials.has(s)) this.trials.set(description, this.trials.get(s))
+        this.e.commit({ ...d, description })
+      }
     }
     if ($('#testMotion')) {
       $('#motionChoice').value = clips.find((x) => x.c.state === 'walk')?.i ?? clips[0].i

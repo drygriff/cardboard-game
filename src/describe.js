@@ -35,7 +35,11 @@ function upright(d) {
 }
 function prepare(d, spec, options) {
   const traits = spec.traits
-  const scale = traits.includes('tiny') ? 0.48 : traits.includes('huge') ? 1.6 : d.scale
+  const scale = traits.includes('tiny')
+    ? Math.min(d.scale, 0.48)
+    : traits.includes('huge')
+      ? Math.max(d.scale, 1.6)
+      : d.scale
   let next = {
     ...d,
     scale,
@@ -251,6 +255,8 @@ export function examplesForDescription(kind) {
   return {
     ...d,
     name: person ? 'Paper pal' : 'Patch',
+    // The cottage door is 118 sheet units tall at 1.62 scale.
+    scale: 0.3,
     stand: true,
     paper: cut(
       [

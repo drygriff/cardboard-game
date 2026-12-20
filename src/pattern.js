@@ -190,11 +190,21 @@ function intervals(poly, line) {
 function split(poly, line) {
   const ds = poly[0].map(line.side)
   if (Math.min(...ds) > -0.001 || Math.max(...ds) < 0.001) return [poly]
-  const halves = [1, -1].map((s) =>
-    clip.intersection(poly, [
-      [line.at(-18000), line.at(18000), line.at(18000, 18000 * s), line.at(-18000, 18000 * s)],
-    ]),
-  )
+  function intersect(points) {
+    return [1, -1].map((s) =>
+      clip.intersection(poly, [
+        [line.at(-18000), ...points, line.at(18000), line.at(18000, 18000 * s), line.at(-18000, 18000 * s)],
+      ]),
+    )
+  }
+  let halves
+  try {
+    halves = intersect([])
+  } catch {
+    // Scaling a net can put a corner a few floating-point units off the
+    // extrapolated cut. Retry with the actual stroke on the clip boundary.
+    halves = intersect([line.at(0), line.at(line.l)])
+  }
   if (!halves[0].some((p) => intervals(p, line).some(([a, b]) => b > 0 && a < line.l))) return [poly]
   // Rejoin material along sections of the infinite line missed by the stroke.
   const parts = halves.flat(),
