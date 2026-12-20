@@ -2,6 +2,18 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
+import { driveMotors, startMotion, tag } from './motion.js'
+import {
+  followGrip,
+  groundCreature,
+  groundIK,
+  moveCreature,
+  partFor,
+  pointOn,
+  resetInput,
+  setupCreature,
+  carryTarget,
+} from './creatures.js'
 import { rig, midpoint } from './assembly.js'
 const rad = Math.PI / 180
 export const maxTurnRate = 240 * rad
@@ -102,7 +114,7 @@ export class Table {
           }
         check(body.numColliders() > 0, 'This shape is too thin. Try a wider cut.')
       }
-      for (const { a, b, axis, anchor, hinge, angle } of joints) {
+      for (const { i, a, b, axis, anchor, hinge, angle } of joints) {
         const desc = R.JointData.revolute(
           anchor.clone().sub(groups[a].center),
           anchor.clone().sub(groups[b].center),
@@ -119,6 +131,10 @@ export class Table {
             a,
             b,
             half,
+            i,
+            mid: midpoint(hinge),
+            goal: (angle - midpoint(hinge)) * rad,
+            from: (angle - midpoint(hinge)) * rad,
             speed: hinge.speed * rad,
             pos: clamp((angle - midpoint(hinge)) * rad, -half, half),
             sign: 1,
@@ -132,13 +148,17 @@ export class Table {
     if (rest) for (const body of bodies) body.sleep()
     if (replaces) this.remove(replaces)
     const id = ++this.serial
-    this.items.set(id, { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length })
+    const item = { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
+    setupCreature(item, yaw)
+    startMotion(item)
+    this.items.set(id, item)
     this.revision++
     return id
   }
   remove(id) {
     const item = this.items.get(id)
     if (!item) return
+    if (item.pilot) this.exit(item.pilot)
     if (item.held) this.release(item.held)
     for (const body of item.bodies) this.world.removeRigidBody(body)
     this.items.delete(id)
@@ -148,6 +168,7 @@ export class Table {
     const hand = this.hands.get(user)
     if (!hand) return
     this.hands.delete(user)
+    if (hand.carrier) delete hand.carrier.carrying
     delete hand.item.held
     hand.body.setAngularDamping(1.08)
   }
@@ -155,7 +176,57 @@ export class Table {
   // deletion, but cannot choose another player's object or supply a pose.
   forget(user) {
     this.release(user)
+    this.exit(user)
     this.deleted.delete(user)
+  }
+  exit(user) {
+    for (const item of this.items.values())
+      if (item.pilot === user) {
+        this.release(user)
+        resetInput(item)
+        delete item.pilot
+      }
+  }
+  pickup(user, carrier) {
+    if (carrier.carrying) return this.release(user)
+    const { point } = carryTarget(carrier)
+    let best,
+      dist = 3
+    for (const item of this.items.values()) {
+      const grip = tag(item.d, 'holdable')
+      if (!grip || item.held || item === carrier || item.pilot) continue
+      const handle = pointOn(item, grip)
+      const gap = point.distanceTo(handle.point)
+      if (gap < dist && !item.bodies[handle.index].isFixed()) {
+        best = { item, index: handle.index }
+        dist = gap
+      }
+    }
+    check(best, 'Move closer to a Holdable item.')
+    this.act(user, { type: 'grab', id: best.item.id, part: best.index })
+    const hand = this.hands.get(user)
+    hand.carrier = carrier
+    carrier.carrying = hand.item.id
+  }
+  launch(item) {
+    const t = tag(item.d, 'launcher')
+    check(t?.ammo, 'Choose a saved payload for the Launcher.')
+    if (item.cooldown > 0) return
+    const { point, rotation } = pointOn(item, t)
+    check(
+      Math.abs(point.x) < 11.8 && Math.abs(point.z) < 11.8 && point.y >= 0 && point.y < 24,
+      'Aim the muzzle inside the play area.',
+    )
+    const id = this.add(t.ammo, point.x, point.z)
+    const shot = this.items.get(id)
+    const velocity = new Vector3(0, 0, -t.speed).applyQuaternion(rotation)
+    shot.bodies.forEach((b, i) => {
+      const g = shot.model.groups[i]
+      b.setTranslation(g.position.clone().applyQuaternion(rotation).add(point), true)
+      b.setRotation(rotation.clone().multiply(g.rotation), true)
+      b.setLinvel(velocity, true)
+    })
+    item.cooldown = t.cooldown
   }
   act(user, m) {
     if (m?.type === 'restore') {
@@ -165,6 +236,8 @@ export class Table {
       const id = this.add(entry.d, entry.poses[0][0], entry.poses[0][2])
       const item = this.items.get(id)
       item.running = entry.running
+      Object.assign(item, entry.motion)
+      if (item.creature) item.creature.yaw = entry.yaw
       item.bodies.forEach((body, i) => {
         const [x, y, z, a, b, c, w, pin] = entry.poses[i]
         body.setRotation({ x: a, y: b, z: c, w }, true)
@@ -176,6 +249,7 @@ export class Table {
       if (!history.length) this.deleted.delete(user)
       return id
     }
+    if (m?.type === 'exit') return this.exit(user)
     if (m?.type === 'release') {
       this.release(user)
       return
@@ -199,14 +273,58 @@ export class Table {
       const p = body.translation()
       return this.add(item.d, p.x + (p.x > 5 ? -1 : 1) * item.size.x, p.z + 0.4)
     }
+    if (m.type === 'inhabit') {
+      check(item.creature, 'Add a Creature label first.')
+      check(!item.pilot || item.pilot === user, 'This creature is occupied.')
+      check(!item.bodies[item.creature.root].isFixed(), 'Unpin the creature first.')
+      this.exit(user)
+      this.release(user)
+      item.pilot = user
+      return
+    }
+    if (m.type === 'drive' || m.type === 'pickup') {
+      check(item.pilot === user, 'Inhabit this creature first.')
+      if (m.type === 'pickup') return this.pickup(user, item)
+      check(coords(m.move, 2) && Number.isFinite(m.yaw) && Math.abs(m.yaw) <= Math.PI + 0.001)
+      item.creature.move = m.move
+      item.creature.yaw = m.yaw
+      item.creature.jump ||= m.jump === true
+      return
+    }
+    if (m.type === 'ragdoll' && item.creature) {
+      check(!item.pilot || item.pilot === user, 'This creature is occupied.')
+      item.ragdoll = !item.ragdoll
+      if (item.ragdoll && item.carrying) this.release(user)
+      for (const b of item.bodies) b.wakeUp()
+      return
+    }
     check(!item.held || item.held === user, 'Someone is holding this object.')
+    if (m.type === 'fire') {
+      check(!item.pilot || item.pilot === user)
+      return this.launch(item)
+    }
+    if (m.type === 'clip') {
+      check(Number.isInteger(m.clip) && m.clip >= -1 && m.clip < (item.d.clips?.length ?? 0))
+      item.clip = m.clip
+      item.state = 'change'
+      if (m.clip >= 0) item.running = true
+      return
+    }
     if (m.type === 'delete') {
       const history = this.deleted.get(user) || []
       history.push({
         d: item.d,
         poses: item.bodies.map(pose),
         running: item.running,
-        phases: item.motors.map(({ pos, sign }) => ({ pos, sign })),
+        motion: {
+          clock: item.clock,
+          clip: item.clip,
+          age: item.age,
+          state: item.state,
+          ragdoll: item.ragdoll,
+        },
+        yaw: item.creature?.yaw,
+        phases: item.motors.map(({ pos, sign, goal, from }) => ({ pos, sign, goal, from })),
       })
       if (history.length > 20) history.shift()
       this.deleted.set(user, history)
@@ -245,21 +363,26 @@ export class Table {
     }
   }
   step() {
-    for (const item of this.items.values())
-      if (item.running) {
-        for (const motor of item.motors) {
-          const { half, joint, speed, a, b } = motor
-          motor.pos += motor.sign * speed * this.world.timestep
-          if (Math.abs(motor.pos) >= half) {
-            motor.pos = Math.sign(motor.pos) * half
-            motor.sign = -Math.sign(motor.pos)
-          }
-          joint.configureMotorPosition(motor.pos, 1200, 60)
-          item.bodies[a].wakeUp()
-          item.bodies[b].wakeUp()
-        }
+    const dt = this.world.timestep
+    for (const item of this.items.values()) {
+      if (item.cooldown > 0) item.cooldown -= dt
+      const state = moveCreature(item, dt)
+      const run = item.running && !item.ragdoll
+      if (!run) item.state = state
+      if (run) {
+        driveMotors(item, state, dt)
+        if (state === 'walk' && item.creature.t.ik) groundIK(item)
       }
+      for (const { joint, a, b, pos } of item.motors) {
+        joint.setMotorMaxForce(run ? 100 : 0)
+        if (!run) continue
+        joint.configureMotorPosition(pos, 1200, 60)
+        item.bodies[a].wakeUp()
+        item.bodies[b].wakeUp()
+      }
+    }
     for (const hand of this.hands.values()) {
+      if (hand.carrier) followGrip(hand)
       const { body, target, turn } = hand
       hand.before = new Quaternion().copy(body.rotation()).normalize()
       const delta = turn.clone().clampLength(0, maxTurnRate * this.world.timestep)
@@ -270,6 +393,7 @@ export class Table {
       body.setLinvel(vel, true)
     }
     this.world.step()
+    for (const item of this.items.values()) groundCreature(item)
     for (const { body, before, item } of this.hands.values()) {
       // Asymmetric inertia and contacts can turn a body farther during the solve.
       const q = new Quaternion().copy(body.rotation()).normalize()
@@ -312,13 +436,22 @@ export class Table {
       }
   }
   frame() {
-    return Array.from(this.items.values(), ({ id, body, bodies, held, running }) => [
-      id,
-      ...pose(body),
-      held || '',
-      bodies.slice(1).map(pose),
-      running,
-    ])
+    return Array.from(
+      this.items.values(),
+      ({ id, body, bodies, held, running, pilot, clip, ragdoll, carrying, state, creature }) => [
+        id,
+        ...pose(body),
+        held || '',
+        bodies.slice(1).map(pose),
+        running,
+        pilot || '',
+        clip,
+        !!ragdoll,
+        carrying || 0,
+        state,
+        creature?.yaw ?? 0,
+      ],
+    )
   }
   dispose() {
     this.world.free()

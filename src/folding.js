@@ -157,7 +157,7 @@ function arrangePanel(e) {
     }
   $('#resetPiece').onclick = () => e.commit(setLayout(e.d, i, null))
   for (const input of document.querySelectorAll('[data-pose]')) {
-    input.onchange = () => {
+    const apply = () => {
       if (!Number.isFinite(input.valueAsNumber)) {
         input.value = pose(e)[input.dataset.pose][+input.dataset.axis]
         return
@@ -174,7 +174,15 @@ function arrangePanel(e) {
         m = new Matrix4().makeRotationFromEuler(new Euler(...rotation.map((a) => a * rad), 'YXZ'))
         m.setPosition(center.sub(pivot.applyMatrix4(m)))
       }
-      if (!e.commit(transformPiece(e.d, i, m))) e.refresh()
+      e.adjust(transformPiece(e.d, i, m))
+    }
+    input.oninput = () => {
+      if (input.classList.contains('scrubbing')) apply()
+    }
+    input.onchange = () => {
+      if (!e.adjusting) apply()
+      e.endAdjust()
+      input.value = pose(e)[input.dataset.pose][+input.dataset.axis]
     }
   }
   positionValues(e)

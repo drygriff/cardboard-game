@@ -1189,3 +1189,294 @@ dialog:has(.preferences) {
 .preferences input[type='checkbox'] {
   flex: none;
 }
+/* Numeric fields share the same direct manipulation gesture as slider readouts. */
+#studio input[type='number'],
+#studio output,
+#studio [data-cmd='fit'] {
+  cursor: ew-resize;
+  touch-action: none;
+}
+#studio .scrubbing {
+  background: #ffdc83;
+  user-select: none;
+}
+#studio input[type='number']::-webkit-inner-spin-button {
+  appearance: none;
+}
+#stripOptions {
+  display: grid;
+  gap: 8px;
+}
+#stripOptions label,
+#regularOptions {
+  justify-content: space-between;
+}
+#stripOptions input[type='number'],
+#sides {
+  width: 86px;
+}
+#studio .tools .plain {
+  min-height: clamp(42px, 6.5vh, 58px);
+  flex: 1;
+}
+#studio .tools {
+  gap: 2px;
+  padding: 5px;
+}
+#studio [data-draw='regular'] span {
+  font-size: 11px;
+  line-height: 1.05;
+}
+#angles .foldRow .between,
+#angles .foldRow .row {
+  gap: 3px;
+}
+#angles .foldRow .plain {
+  padding: 4px;
+}
+#angles [data-member] {
+  width: 15px;
+  margin: 0;
+}
+.foldGroup {
+  margin: 12px 0;
+  border-left: 3px solid #dda346;
+  padding-left: 6px;
+}
+.foldGroup summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--green);
+  padding: 6px;
+}
+.groupTools,
+.groupActions,
+.groupEdit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+}
+.groupTools input,
+.groupEdit select {
+  flex: 1;
+  width: 0;
+}
+#angles .groupTools input {
+  font-size: 13px;
+  padding: 6px;
+}
+#angles .groupTools button,
+#angles .foldGroup button:not(.foldRow button) {
+  font-size: 12px;
+  padding: 5px;
+  min-height: 30px;
+}
+.groupActions {
+  justify-content: space-between;
+}
+#library section > div {
+  gap: 8px;
+}
+#library section > div button:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.animating .foldTop,
+.animating #angleOptions,
+.animating #assembly {
+  display: none;
+}
+#motion .row,
+#motion .between {
+  gap: 6px;
+}
+#motion input,
+#motion select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+#motion button,
+#motion input,
+#motion select {
+  font-size: 14px;
+  padding: 6px;
+  min-height: 34px;
+}
+#motion input[type='number'] {
+  max-width: 66px;
+  padding: 5px;
+}
+#motion input[type='checkbox'] {
+  width: 17px;
+  flex: none;
+  min-height: 0;
+}
+#motion .between label {
+  min-width: 0;
+  gap: 4px;
+  font-size: 13px;
+}
+#motion .labelCard {
+  background: #e8daba;
+  border-radius: 12px;
+}
+.labelCard summary {
+  padding: 9px 12px;
+  cursor: pointer;
+  color: var(--green);
+  text-transform: capitalize;
+}
+.labelCard > div {
+  display: grid;
+  gap: 10px;
+  padding: 0 10px 10px;
+}
+#motion section {
+  padding: 14px;
+  gap: 10px;
+}
+#motion p {
+  font-size: 13px;
+}
+#poseList,
+.transport {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+#poseList {
+  flex-wrap: wrap;
+}
+#motion #poseList button {
+  min-width: 34px;
+  background: #eadabc;
+}
+.channel {
+  padding: 10px;
+  border-radius: 12px;
+  background: #f5e7c9;
+}
+#motion .channel input[type='range'] {
+  min-height: 16px;
+  padding: 0;
+  margin: 8px 0 0;
+}
+#motion button svg {
+  height: 18px;
+  width: 18px;
+}
+#motion #playClip {
+  width: 44px;
+}
+@media (max-width: 1140px) {
+  .editorTop .plain {
+    padding: 6px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #title {
+    max-width: 13vw;
+  }
+  .editorTop .row {
+    gap: 2px;
+  }
+}
+@media (max-width: 850px) {
+  .steps svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #title {
+    max-width: 19vw;
+  }
+  .steps svg {
+    display: block;
+  }
+}
+@media (max-width: 600px) {
+  .editorTop .steps {
+    flex-basis: 94%;
+    justify-content: space-evenly;
+  }
+}
+#selection {
+  max-width: 95vw;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#currentClip {
+  max-width: 144px;
+  pointer-events: auto;
+}
+#pilot {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  display: grid;
+  gap: 8px;
+  padding: 10px 16px;
+  text-align: center;
+}
+#pilot .row {
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#pilot button {
+  padding: 6px 10px;
+  font-size: 14px;
+  min-height: 32px;
+}
+#pilot p {
+  font-size: 12px;
+}
+#moveState {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--green);
+  letter-spacing: 1px;
+}
+.hideHints #pilot p {
+  display: none;
+}
+@media (max-width: 650px) {
+  #pilot {
+    padding: 8px;
+    bottom: 12px;
+  }
+  #pilot button {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  #pilot p {
+    display: none;
+  }
+}
+#motion #poseList button.active {
+  background: var(--gold);
+}
+#walkPad {
+  display: none;
+}
+@media (pointer: coarse) {
+  #walkPad {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+  }
+  #pilot #walkPad button {
+    font-size: 22px;
+    min-width: 48px;
+    touch-action: none;
+  }
+  #pilot p {
+    display: none;
+  }
+}

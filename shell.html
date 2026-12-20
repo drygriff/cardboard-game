@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Cardboard • Physics Sandbox</title>
+    <title>BoardSlop • Physics Sandbox</title>
     <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover" />
     <meta name="theme-color" content="#236958" />
     <link
@@ -35,7 +35,7 @@
             <path d="M12 25 3 35l30 12 11-10 10 11 26-13-9-8-27 10z" fill="#ffdc8c" />
             <path d="M20 47v4m13 1v4m-10 0q3 5 7 3" />
             <path d="m58 59 7-4" stroke="#ffe1a0" /></svg
-          >Cardboard
+          >BoardSlop
         </h1>
         <div class="row">
           <button id="multi" data-icon="users"><span>Multiplayer</span></button>
@@ -56,9 +56,32 @@
         </div>
       </header>
       <div id="people" hidden></div>
+      <section id="pilot" class="paper" hidden>
+        <div class="row"><b id="pilotName"></b><span id="moveState"></span></div>
+        <div class="row">
+          <button id="cameraMode">First person</button>
+          <button id="jump">Jump</button>
+          <button id="limp">Ragdoll</button>
+          <button id="pickup">Pick up</button>
+          <button id="fire" hidden>Fire</button>
+          <button id="dismount" class="primary">Leave</button>
+        </div>
+        <div id="walkPad">
+          <button data-walk="a" aria-label="Move left">←</button>
+          <button data-walk="w" aria-label="Move forward">↑</button>
+          <button data-walk="s" aria-label="Move back">↓</button>
+          <button data-walk="d" aria-label="Move right">→</button>
+        </div>
+        <p>WASD move · Drag to look · Space jump · V view · R ragdoll · G grab · Esc leave</p>
+      </section>
       <div class="bottom">
         <div id="selection" class="row paper" hidden>
-          <b></b><button id="power" data-act="power" title="Toggle motors (P)" hidden></button><button data-icon="edit" data-act="edit">Edit</button
+          <b></b><button hidden id="inhabit" class="primary" data-act="inhabit">Inhabit</button>
+          <button hidden id="ragdoll" data-act="ragdoll">Ragdoll</button>
+          <button hidden id="shoot" data-act="fire">Fire</button>
+          <select class="propsSelect" id="currentClip" aria-label="Play animation" hidden></select>
+          <button id="power" data-act="power" title="Toggle motors (P)" hidden></button
+          ><button data-icon="edit" data-act="edit">Edit</button
           ><button data-icon="close" data-act="close" aria-label="Deselect"></button>
         </div>
         <nav class="paper" aria-label="Tools">

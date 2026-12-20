@@ -59,16 +59,32 @@ export function drawInk(c, s) {
   if (s.w) c.stroke()
   else c.fill()
 }
-function print(d) {
+// Large nets and imported pieces share the same fixed-size print atlas.
+export function atlas(paper) {
+  const points = paper.flat(2)
+  const x = points.map((p) => p[0]),
+    y = points.map((p) => p[1])
+  const left = Math.min(0, ...x),
+    top = Math.min(0, ...y)
+  const size = Math.max(1024, Math.max(...x) - left, Math.max(...y) - top)
+  return { left, top, size }
+}
+export function kraftFill(c, box) {
+  c.fillStyle = c.createPattern(paperCanvas(), 'repeat')
+  c.fillRect(box.left, box.top, box.size, box.size)
+}
+function print(d, box) {
   const c = canvas(1024)
-  c.drawImage(paperCanvas(), 0, 0)
+  c.scale(1024 / box.size, 1024 / box.size)
+  c.translate(-box.left, -box.top)
+  kraftFill(c, box)
   c.globalAlpha = 0.96
   for (const s of d.ink) drawInk(c, s)
   c.globalAlpha = 1
   // The fibers are visible through the marker.
   c.globalCompositeOperation = 'overlay'
   c.globalAlpha = 0.23
-  c.drawImage(paperCanvas(), 0, 0)
+  kraftFill(c, box)
   c.globalCompositeOperation = 'source-over'
   c.globalAlpha = 1
   for (const poly of d.paper)
@@ -105,6 +121,7 @@ function flutes() {
   return edge
 }
 export function objectMesh(d, model, material) {
+  const box = atlas(d.paper)
   const faces = new T.BufferGeometry(),
     pos = [],
     uv = [],
@@ -119,7 +136,7 @@ export function objectMesh(d, model, material) {
         for (const k of dir > 0 ? [2, 1, 0] : [0, 1, 2]) {
           const j = tri[i + k]
           pos.push(...face(j, dir).toArray())
-          uv.push(points[j][0] / 1024, 1 - points[j][1] / 1024)
+          uv.push((points[j][0] - box.left) / box.size, 1 - (points[j][1] - box.top) / box.size)
         }
       }
     let start = 0,
@@ -151,7 +168,7 @@ export function objectMesh(d, model, material) {
   faces.addGroup(0, pos.length / 3, 0)
   faces.addGroup(pos.length / 3, sides.length / 3, 1)
   faces.computeVertexNormals()
-  const paper = material || new T.MeshStandardMaterial({ map: print(d), roughness: 1 })
+  const paper = material || new T.MeshStandardMaterial({ map: print(d, box), roughness: 1 })
   const mesh = new T.Mesh(faces, [paper, flutes()])
   mesh.castShadow = mesh.receiveShadow = true
   return mesh

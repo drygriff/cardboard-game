@@ -75,14 +75,19 @@ export function rig(d) {
       .applyMatrix4(m)
       .multiplyScalar(scale)
       .sub(initial.center)
-    g.panels = g.panels.map((p) => ({ ...p, xyz: p.xyz.map((v) => v.clone().sub(center)) }))
+    g.panels = g.panels.map((p) => ({
+      ...p,
+      panelIndex: panels.indexOf(p),
+      xyz: p.xyz.map((v) => v.clone().sub(center)),
+    }))
   }
   return { groups, joints, size: initial.size }
 }
 
 export function setLayout(d, i, entry) {
   const layout = d.layout?.slice() || d.paper.map(() => null)
-  layout[i] = entry
+  const base = d.layout?.[i]?.base
+  layout[i] = base ? { base, pose: [0, 0, 0, 0, 0, 0, 1], ...entry } : entry
   return { ...d, layout }
 }
 export function transformPiece(d, index, matrix) {
@@ -113,9 +118,9 @@ export function attach(d, source, target) {
 }
 export function recut(d, paper, model) {
   const next = { ...d, paper }
-  if (!d.layout) return next
+  if (!d.layout && !d.labels && !d.folds.some((f) => f.pieces)) return next
   // Boolean operations may reorder islands. Reassociate by material overlap.
-  const plain = compile({ ...next, layout: undefined, folds: [] })
+  const plain = compile({ ...next, layout: undefined, folds: [], labels: [], clips: [] })
   const origins = plain.pieces.map((piece) => {
     if (!piece.panels.length) return -1
     const sample = interior(piece.panels[0])
@@ -124,15 +129,25 @@ export function recut(d, paper, model) {
         inside(poly, sample) || model.pieces[i].panels.some((p) => inside(piece.panels[0].poly, interior(p))),
     )
   })
+  if (d.labels)
+    next.labels = d.labels.flatMap((t) => {
+      const anchored = t.anchor ? paper.findIndex((p) => inside(p, t.anchor)) : -1
+      const piece = anchored >= 0 ? anchored : origins.indexOf(t.piece)
+      return piece < 0 ? [] : [{ ...t, piece }]
+    })
+  next.folds = d.folds.map((f) =>
+    f.pieces ? { ...f, pieces: origins.flatMap((i, j) => (f.pieces.includes(i) ? [j] : [])) } : f,
+  )
+  if (!d.layout) return next
   next.layout = origins.map((i, j) => {
     if (i < 0 || !d.layout[i]) return null
-    const { glue, pose } = d.layout[i]
-    if (!glue) return { pose }
+    const { glue, pose, base } = d.layout[i]
+    if (!glue) return { pose, base }
     const target = paper.findIndex(
       (poly, k) => k !== j && origins[k] === glue.target && inside(poly, glue.dst),
     )
-    if (target >= 0 && inside(paper[j], glue.src)) return { pose, glue: { ...glue, target } }
-    return { pose: pack(model.pieces[i].matrix) }
+    if (target >= 0 && inside(paper[j], glue.src)) return { pose, base, glue: { ...glue, target } }
+    return { base, pose: pack(model.pieces[i].matrix) }
   })
   return next
 }

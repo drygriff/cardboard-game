@@ -4,7 +4,8 @@ import { W, H, clamp, dist } from './pattern.js'
 // column of the staggered triangular lattice leaves a hexagonal mesh.
 const grids = new Map()
 export function grid(kind) {
-  if (grids.has(kind)) return grids.get(kind)
+  const key = kind
+  if (grids.has(key)) return grids.get(key)
   const square = kind === 'square'
   const dy = square ? 20 : Math.sqrt(3) * 10
   const vertices = new Map()
@@ -31,11 +32,17 @@ export function grid(kind) {
     }
   }
   const result = { points: [...vertices.values()], edges }
-  grids.set(kind, result)
+  grids.set(key, result)
   return result
 }
 
 export function nearest(kind, x, y) {
+  // Repeat the central cell so long strips can extend beyond a single sheet.
+  const dx = Math.round((x - 500) / 120) * 120
+  const period = kind === 'square' ? 120 : Math.sqrt(3) * 60
+  const dy = Math.round((y - 380) / period) * period
+  x -= dx
+  y -= dy
   let best = Infinity,
     result
   for (const p of grid(kind).points) {
@@ -45,25 +52,44 @@ export function nearest(kind, x, y) {
       result = p
     }
   }
-  return result
+  return dx || dy ? [result[0] + dx, result[1] + dy] : result
 }
 
 export function drawGrid(c, kind, z, overlay = false) {
   const g = grid(kind)
+  // Tile a period of the lattice. Scrolling and zooming only change how
+  // many copies are drawn, even for a very long edge strip.
+  const w = 960,
+    h = kind === 'square' ? 720 : 360 * Math.sqrt(3)
   if (!g.path) {
+    const inTile = ([x, y]) => x >= 500 - w / 2 && x < 500 + w / 2 && y >= 380 - h / 2 && y < 380 + h / 2
     g.path = new Path2D()
-    for (const [a, b] of g.edges) {
-      g.path.moveTo(...a)
-      g.path.lineTo(...b)
-    }
+    for (const [a, b] of g.edges)
+      if (inTile(a)) {
+        g.path.moveTo(...a)
+        g.path.lineTo(...b)
+      }
+    g.dots = g.points.filter(inTile)
   }
-  c.lineWidth = 1 / z
+  const tr = c.getTransform()
+  const left = (-tr.e / tr.a - 500) / w,
+    top = (-tr.f / tr.d - 380) / h
+  const right = left + c.canvas.width / tr.a / w,
+    bottom = top + c.canvas.height / tr.d / h
+  c.lineWidth = Math.min(1 / z, 3)
   c.strokeStyle = overlay ? '#532d1d46' : '#eeffde44'
-  c.stroke(g.path)
-  if (overlay) {
-    const r = 1.25 / z
-    c.fillStyle = '#48271696'
-    for (const [x, y] of g.points) c.fillRect(x - r, y - r, 2 * r, 2 * r)
+  c.fillStyle = '#48271696'
+  for (let i = Math.round(left - 0.03); i <= Math.round(right + 0.03); i++) {
+    for (let j = Math.round(top - 0.04); j <= Math.round(bottom + 0.04); j++) {
+      c.save()
+      c.translate(i * w, j * h)
+      c.stroke(g.path)
+      if (overlay && z > 0.38) {
+        const r = 1.25 / z
+        for (const [x, y] of g.dots) c.fillRect(x - r, y - r, 2 * r, 2 * r)
+      }
+      c.restore()
+    }
   }
 }
 

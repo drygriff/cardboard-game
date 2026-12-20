@@ -52,7 +52,7 @@ async function bundle() {
       )
       .join('\n\n'),
   )
-  console.log('Built cardboard-game', (html.length / 1e6).toFixed(2), 'MB')
+  console.log('Built BoardSlop', (html.length / 1e6).toFixed(2), 'MB')
 }
 await bundle()
 if (process.argv.includes('--serve'))

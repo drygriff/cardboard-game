@@ -1,4 +1,4 @@
-import { canvas, drawInk } from './material.js'
+import { canvas, drawInk, atlas } from './material.js'
 import { inside } from './pattern.js'
 import { $, icon, toast } from './icons.js'
 
@@ -111,6 +111,9 @@ export class Colours {
     const c = this.ctx
     c.clearRect(0, 0, 1000, 760)
     c.save()
+    const box = atlas(d.paper)
+    c.scale(1000 / box.size, 760 / box.size)
+    c.translate(-box.left, -box.top)
     const path = new Path2D()
     for (const poly of d.paper)
       for (const ring of poly) {

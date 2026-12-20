@@ -1,8 +1,10 @@
+import { validateMotion } from './motion.js'
 import clip from 'polygon-clipping'
 import earcut from 'earcut'
 import { Matrix4, Vector3, Box3, Quaternion } from 'three'
 
 // Sheet coordinates run right and down. A positive fold lifts a flap toward the viewer.
+export const maxFolds = 64
 export const W = 1000,
   H = 760
 export const rect = (x, y, w, h) => [
@@ -30,7 +32,7 @@ export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 export const round = ([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]
 export function cut(paper, outline, mode = 'cut') {
   const fn = { keep: clip.intersection, cut: clip.difference, add: clip.union }[mode]
-  const result = clip.intersection(fn(paper, [outline]), [rect(0, 0, W, H)])
+  const result = fn(paper, [outline])
   if (!result.length) throw Error('That removes the whole sheet. Try a smaller cut.')
   return result
 }
@@ -75,13 +77,7 @@ function check(ok, message = 'Invalid design.') {
 }
 export function validate(d) {
   const point = (p) =>
-    Array.isArray(p) &&
-    p.length === 2 &&
-    p.every(Number.isFinite) &&
-    p[0] >= -1 &&
-    p[0] <= W + 1 &&
-    p[1] >= -1 &&
-    p[1] <= H + 1
+    Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p.every((n) => Math.abs(n) <= 5000)
   check(
     d?.version === 1 &&
       typeof d.name === 'string' &&
@@ -105,12 +101,13 @@ export function validate(d) {
   }
   check(nodes <= 650, 'Too many edges. Simplify the outline.')
   check(d.base == null || point(d.base))
-  check(Array.isArray(d.folds) && d.folds.length <= 24, 'Use up to 24 creases.')
+  check(Array.isArray(d.folds) && d.folds.length <= maxFolds, 'Use up to 64 creases.')
   for (const f of d.folds)
     check(
       point(f.a) && point(f.b) && dist(f.a, f.b) >= 3 && Number.isFinite(f.angle) && Math.abs(f.angle) <= 180,
       'Draw a longer crease.',
     )
+  check(d.folds.filter((f) => f.hinge).length <= 24, 'Use up to 24 flexible creases.')
   for (const { hinge: h, angle } of d.folds)
     if (h != null) {
       check(
@@ -126,12 +123,14 @@ export function validate(d) {
         'Check hinge limits and speed.',
       )
     }
+  validateMotion(d, check, validate)
   if (d.layout != null) {
     check(Array.isArray(d.layout) && d.layout.length === d.paper.length)
     for (const a of d.layout)
       if (a != null) {
         check(
-          Array.isArray(a.pose) &&
+          (a.base == null || point(a.base)) &&
+            Array.isArray(a.pose) &&
             a.pose.length === 7 &&
             a.pose.every((n) => Number.isFinite(n) && Math.abs(n) < 10000) &&
             Math.abs(Math.hypot(...a.pose.slice(3)) - 1) < 0.0001,
@@ -194,7 +193,7 @@ function split(poly, line) {
   if (Math.min(...ds) > -0.001 || Math.max(...ds) < 0.001) return [poly]
   const halves = [1, -1].map((s) =>
     clip.intersection(poly, [
-      [line.at(-2000), line.at(2000), line.at(2000, 2000 * s), line.at(-2000, 2000 * s)],
+      [line.at(-18000), line.at(18000), line.at(18000, 18000 * s), line.at(-18000, 18000 * s)],
     ]),
   )
   if (!halves[0].some((p) => intervals(p, line).some(([a, b]) => b > 0 && a < line.l))) return [poly]
@@ -268,8 +267,13 @@ export function compile(d) {
   validate(d)
   let polygons = d.paper.map((poly, piece) => ({ poly, piece }))
   const lines = d.folds.map(axis)
-  for (const line of lines) {
-    polygons = polygons.flatMap(({ poly, piece }) => split(poly, line).map((poly) => ({ poly, piece })))
+  for (const [i, line] of lines.entries()) {
+    polygons = polygons.flatMap(({ poly, piece }) =>
+      (d.folds[i].pieces && !d.folds[i].pieces.includes(piece) ? [poly] : split(poly, line)).map((poly) => ({
+        poly,
+        piece,
+      })),
+    )
     check(polygons.length <= 80, 'Too many intersecting folds.')
   }
   const panels = polygons
@@ -290,6 +294,12 @@ export function compile(d) {
     .sort((a, b) => b.area - a.area)
   check(panels.length && panels[0].area >= 80, 'Keep a larger piece of cardboard.')
   check(panels.reduce((s, p) => s + p.parts.length, 0) <= 240, 'Too many small cuts. Simplify this shape.')
+  for (const [piece, layout] of (d.layout ?? []).entries()) {
+    if (!layout?.base) continue
+    const first = panels.findIndex((p) => p.piece === piece)
+    const i = panels.findIndex((p) => p.piece === piece && inside(p.poly, layout.base))
+    if (i > first) panels.splice(first, 0, ...panels.splice(i, 1))
+  }
   if (d.base) {
     const i = panels.findIndex((p) => inside(p.poly, d.base))
     if (i > 0) panels.unshift(...panels.splice(i, 1))
@@ -305,7 +315,7 @@ export function compile(d) {
               end = Math.min(b, e)
             if (end - t < 0.001) continue
             const q = panels[k]
-            if (p.piece !== q.piece) continue
+            if (p.piece !== q.piece || (d.folds[i].pieces && !d.folds[i].pieces.includes(p.piece))) continue
             if (end <= 0 || t >= line.l) continue
             if (!side) continue
             const start = line.at(t),
@@ -317,6 +327,18 @@ export function compile(d) {
       }
     return segments
   })
+  return posePanels(d, panels, hinges)
+}
+
+// For animation only the angles change. Reuse triangulation, convex hulls
+// and adjacency, keeping the editable model and its transforms untouched.
+export function poseFrame(d, base) {
+  const map = new Map(base.panels.map((p) => [p, { ...p, m: null, parent: null }]))
+  for (const [p, copy] of map) copy.edges = p.edges.map((e) => ({ ...e, to: map.get(e.to) }))
+  const hinges = base.hinges.map((g) => g.map((h) => ({ ...h, p: map.get(h.p), q: map.get(h.q) })))
+  return posePanels(d, [...map.values()], hinges)
+}
+function posePanels(d, panels, hinges) {
   const bounds = new Box3()
   const scale = 0.0068 * d.scale,
     thickness = 0.065 * Math.sqrt(d.scale)

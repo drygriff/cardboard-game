@@ -1,4 +1,9 @@
 import {
+  Hexagon,
+  Ruler,
+  Clapperboard,
+  Play,
+  Pause,
   Pipette,
   Magnet,
   Users,
@@ -38,6 +43,11 @@ import {
   FilePlus2,
 } from 'lucide'
 const shapes = {
+  regular: Hexagon,
+  wrap: Ruler,
+  animate: Clapperboard,
+  play: Play,
+  pause: Pause,
   dropper: Pipette,
   smart: Magnet,
   users: Users,

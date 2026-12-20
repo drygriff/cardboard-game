@@ -73,6 +73,10 @@ export class Preview {
     const hit = this.hit(e)
     if (!hit) return
     const { panel, point } = hit
+    if (editor.animating) {
+      editor.animator.pick(hit)
+      return
+    }
     if (editor.arranging) {
       if (editor.glueMode) {
         g.mode = 'ignore'
@@ -89,17 +93,14 @@ export class Preview {
         return
       }
       const clicked = point.clone().add(this.mesh.position)
-      const normal =
-        e.shiftKey || Math.abs(this.pitch) < 0.16 || (editor.d.stand && !e.altKey)
-          ? new T.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
-          : new T.Vector3(0, 1, 0)
       Object.assign(g, {
         mode: 'move',
         model: this.model,
         part,
         d: editor.d,
         clicked,
-        plane: new T.Plane().setFromNormalAndCoplanarPoint(normal, clicked),
+        delta: new T.Vector3(),
+        last: { clientX: e.clientX, clientY: e.clientY },
       })
       return
     }
@@ -137,9 +138,19 @@ export class Preview {
       const angle = g.angle + (dx * g.direction.x + dy * g.direction.y) * 0.72 * sensitivity('fold')
       setFold(editor, g.i, Math.round(angle * 10) / 10, true)
     } else if (g.mode === 'move') {
-      const p = this.ray(e).ray.intersectPlane(g.plane, new T.Vector3())
-      if (!p) return
-      let delta = p.sub(g.clicked)
+      // Project both ends of each increment onto the current plane. Changing
+      // modifiers mid-drag never reinterprets motion already applied.
+      const upright = e.shiftKey || Math.abs(this.pitch) < 0.16 || (editor.d.stand && !e.altKey)
+      const normal = upright
+        ? new T.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
+        : new T.Vector3(0, 1, 0)
+      const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, g.clicked.clone().add(g.delta))
+      const at = (event) => this.ray(event).ray.intersectPlane(plane, new T.Vector3())
+      const prev = at(g.last),
+        now = at(e)
+      g.last = { clientX: e.clientX, clientY: e.clientY }
+      if (!prev || !now) return
+      let delta = g.delta.add(now.sub(prev)).clone()
       if (editor.foldSnap)
         delta = snapPiece(
           g.model,
@@ -235,6 +246,28 @@ export class Preview {
       this.scene.add(bar)
     }
     this.draw()
+  }
+  marker(point, dir, word) {
+    const color = { creature: 0x72f5eb, launcher: 0xff835b, holdable: 0xffda58 }[word]
+    const length = clamp(this.model.size.length() * 0.17, 0.15, 0.9)
+    const material = () => new T.MeshBasicMaterial({ color, depthTest: false })
+    const origin = new T.Mesh(new T.SphereGeometry(length * 0.095, 12, 8), material())
+    const stem = new T.Mesh(
+      new T.CylinderGeometry(length * 0.025, length * 0.025, length * 0.8, 8),
+      material(),
+    )
+    const head = new T.Mesh(new T.ConeGeometry(length * 0.105, length * 0.25, 12), material())
+    for (const [mesh, t] of [
+      [origin, 0],
+      [stem, 0.4],
+      [head, 0.9],
+    ]) {
+      mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir)
+      mesh.userData.midpoint = point.clone().addScaledVector(dir, t * length)
+      mesh.renderOrder = 8
+      this.lines.push(mesh)
+      this.scene.add(mesh)
+    }
   }
   draw() {
     if (!this.mesh) return

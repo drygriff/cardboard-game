@@ -89,7 +89,7 @@ export class View {
         this.scene.add(mesh, spot)
         return { mesh, spot, size: g.size }
       })
-      this.entries.set(id, { id, d, parts, powered: m.joints.some((j) => j.hinge.powered) })
+      this.entries.set(id, { id, d, model: m, parts, powered: m.joints.some((j) => j.hinge.powered) })
     }
     for (const [id, e] of this.entries)
       if (!keep.has(id)) {
@@ -113,6 +113,7 @@ export class View {
       if (!e) continue
       e.running = row[11]
       e.held = row[9]
+      ;[e.pilot, e.clip, e.ragdoll, e.carrying, e.state, e.heading] = row.slice(12)
       for (const [index, entry] of e.parts.entries()) {
         const [x, y, z, a, b, c, w, pin] = index ? row[10][index - 1] : row.slice(1, 9)
         const p = new T.Vector3(x, y, z),

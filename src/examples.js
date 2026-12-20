@@ -81,7 +81,7 @@ function cottage() {
   fold([476, 346], [661, 346], -51.16)
   fold([460, 194.5], [677, 194.5], -77.68)
   fold([374, 393], [374, 511], 35)
-  d.folds.at(-1).hinge = {min:0,max:110,speed:55,powered:false}
+  d.folds.at(-1).hinge = { min: 0, max: 110, speed: 55, powered: false }
   return d
 }
 function pine(scale) {
@@ -198,6 +198,57 @@ function die() {
   dots(330, 463, 3)
   for (const x of [330, 500, 670]) fold([x, 293], [x, 463], 90)
   for (const y of [293, 463]) fold([330, y], [500, y], 90)
+  return d
+}
+// Library example built with the same sheet, hinge and clip data as user designs.
+export function walker() {
+  const { d, add, pen, fill, fold } = craft('Skitter', 0.92, false, rect(390, 305, 220, 150))
+  fill('#258260', rect(390, 305, 220, 150))
+  for (const x of [397, 546])
+    for (const y of [305, 455]) {
+      const s = y === 305 ? -1 : 1
+      const leg = rect(x, y, 57, 108 * s)
+      add(leg)
+      fill('#ffad39', leg)
+      fill('#e35536', rect(x, y + 81 * s, 57, 27 * s))
+      fold([x, y], [x + 57, y], -58)
+      Object.assign(d.folds.at(-1), {
+        group: 'Feet',
+        hinge: { powered: true, min: -108, max: 10, speed: 90 },
+      })
+    }
+  for (const x of [456, 544]) {
+    fill(ivory, oval(x, 361, 30, 32, 28))
+    fill('#37241d', oval(x, 356, 14, 18, 24))
+    fill('#ffffff', oval(x - 4, 351, 5, 6, 12))
+    pen('#ff9976', 10, [x - 6, 402], [x + 6, 402])
+  }
+  pen('#37241d', 8, [482, 402], [488, 409], [500, 412], [512, 409], [518, 402])
+  const all = (v) => [v, v, v, v]
+  d.labels = [
+    {
+      word: 'creature',
+      piece: 0,
+      point: [0, 0.42, -0.22],
+      yaw: 0,
+      pitch: -6,
+      speed: 3.6,
+      jump: 5.5,
+      ik: true,
+    },
+  ]
+  d.clips = [
+    { name: 'Breathe', state: 'idle', loop: true, duration: 2, frames: [all(-58), all(-63)] },
+    {
+      name: 'Scuttle',
+      state: 'walk',
+      loop: true,
+      duration: 0.68,
+      frames: [[-40, -71, -71, -40], all(-66), [-71, -40, -40, -71], all(-66)],
+    },
+    { name: 'Spring', state: 'jump', loop: false, duration: 0.26, frames: [all(-78), all(-20)] },
+    { name: 'Land', state: 'fall', loop: false, duration: 0.32, frames: [all(-20), all(-69)] },
+  ]
   return d
 }
 export function examples() {

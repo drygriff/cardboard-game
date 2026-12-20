@@ -1,4 +1,6 @@
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
+import { Pilot } from './pilot.js'
+import { tag } from './motion.js'
 import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
 import { Room, valid } from './net.js'
@@ -10,7 +12,9 @@ const canvas = $('#world'),
   dialog = $('dialog'),
   selection = $('#selection')
 icons(document)
-let table,
+let pilot,
+  user = 'host',
+  table,
   view,
   editor,
   room,
@@ -43,14 +47,33 @@ function sound(n = 350) {
     osc.stop(t + 0.15)
   } catch {}
 }
+const status = (item, part) =>
+  [item.parts[part]?.pin, item.running, item.pilot, item.ragdoll, item.clip].join('/')
 function select(id, part = 0) {
   selectedPart = part
   selected = id
   const item = view.entries.get(id)
   selection.hidden = !item
   if (!item) return
-  selection.dataset.status = String(item.parts[part]?.pin) + item.running
+  selection.dataset.status = status(item, part)
   $('#selection b').textContent = (item.parts[part]?.pin ? 'Pinned · ' : '') + item.d.name
+  const creature = tag(item.d, 'creature')
+  $('#inhabit').hidden = $('#ragdoll').hidden = !creature
+  $('#inhabit').disabled = !!item.pilot
+  $('#inhabit').textContent = item.pilot ? 'Occupied' : 'Inhabit'
+  $('#ragdoll').textContent = item.ragdoll ? 'Stand up' : 'Ragdoll'
+  $('#shoot').hidden = !tag(item.d, 'launcher')
+  const clips = $('#currentClip')
+  clips.hidden = !item.d.clips?.length || !item.powered
+  clips.replaceChildren(
+    new Option('Automatic', '-1'),
+    ...(item.d.clips ?? []).map((c, i) => new Option(c.name, i)),
+  )
+  clips.value = item.clip
+  clips.onchange = () => {
+    send({ type: 'clip', id, clip: +clips.value })
+    clips.blur()
+  }
   $('#power').hidden = !item.powered
   $('#power').textContent = item.running ? 'Stop motor' : 'Start motor'
 }
@@ -70,6 +93,7 @@ function setTool(t) {
   }[tool]
 }
 function message(title, html) {
+  if (pilot.item) pilot.clear()
   release()
   dialog.innerHTML =
     '<div class="between"><h2>' +
@@ -118,6 +142,7 @@ function act(type, id = selected, part = selectedPart) {
     select()
     return
   }
+  if (type === 'inhabit') release()
   if (type === 'edit') {
     release()
     editor.show(o)
@@ -148,6 +173,11 @@ function release() {
   canvas.style.cursor = ''
 }
 function down(e) {
+  if (pilot.item) {
+    pilot.look = e
+    canvas.setPointerCapture(e.pointerId)
+    return
+  }
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, [e.clientX, e.clientY])
     if (touches.size === 2) {
@@ -242,6 +272,7 @@ function manipulate(dx, dy, vertical, rotating) {
   queueMove()
 }
 function move(e) {
+  if (pilot.item) return pilot.move(e)
   const x = e.clientX,
     y = e.clientY
   if (touches.has(e.pointerId)) {
@@ -269,7 +300,8 @@ function move(e) {
     drag.moving = true
     if (drag.id) {
       send({ type: 'grab', id: drag.id, part: drag.part })
-      drag.p.y += 0.65
+      drag.lift = 0.2
+      drag.liftTime = performance.now()
       $('#tips').innerHTML = 'Right-click to rotate <em>•</em> Shift to lift or roll <em>•</em> 2–5 tools'
       sound(355)
     }
@@ -282,6 +314,7 @@ function move(e) {
   drag.y = y
 }
 function up(e) {
+  if (pilot.look?.pointerId === e.pointerId) pilot.look = null
   touches.delete(e.pointerId)
   pinch = null
   if (drag?.pointer !== e.pointerId) return
@@ -297,17 +330,23 @@ function bind() {
   canvas.onpointerup = canvas.onpointercancel = up
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.ondblclick = (e) => {
+    if (pilot.item) return
     const id = view.hit(e.clientX, e.clientY)
     if (id && tool === 'grab') act('edit', id)
   }
   canvas.onwheel = (e) => {
     e.preventDefault()
+    if (pilot.item) {
+      pilot.distance = clamp(pilot.distance * Math.exp(e.deltaY * 0.001), 1, 24)
+      return
+    }
     if (drag?.id && drag.moving) {
       drag.p.y = clamp(drag.p.y - e.deltaY * 0.004 * sensitivity('lift'), 0.06, 10)
       queueMove()
     } else view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
   }
   window.addEventListener('blur', () => {
+    pilot.clear()
     touches.clear()
     release()
   })
@@ -320,6 +359,9 @@ function bind() {
     if (b.id !== 'sound') sound(480)
   })
   $('#restore').onclick = () => send({ type: 'restore' })
+  document.addEventListener('keyup', (e) => {
+    if (pilot.keys.delete(e.key.toLowerCase())) pilot.drive()
+  })
   document.addEventListener('keydown', (e) => {
     if (dialog.open) return
     if (editor.open) {
@@ -327,6 +369,12 @@ function bind() {
       return
     }
     const key = e.key.toLowerCase()
+    if (pilot.item) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      e.preventDefault()
+      if (!e.repeat) pilot.key(key)
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
       e.preventDefault()
       if (!e.repeat) send({ type: 'restore' })
@@ -351,6 +399,9 @@ function bind() {
     if (key === 'delete' || key === 'backspace') act('delete')
     if (key === 'f') act('pin')
     if (key === 'p') act('power')
+    if (key === 'i') act('inhabit')
+    if (key === 'r') act('ragdoll')
+    if (key === 'x') act('fire')
   })
   $('#create').onclick = () => {
     release()
@@ -382,10 +433,11 @@ function updateSettings(graphics = false, sample = false) {
 }
 function help() {
   message(
-    'Playing with cardboard',
+    'Playing BoardSlop',
     `<p>Drag a piece to lift it. Flick and release to throw. Keep the left button down and hold right-click to rotate. Add Shift to roll. Hold Shift to move left, right, up or down facing the camera. Scroll to adjust height.</p>
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. Draw a crease, then open Fold to set the angle.</p>
+ <p>In Animate, give a design the Creature label. Select it and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }
@@ -430,6 +482,8 @@ function roster() {
 }
 function leave(reason) {
   release()
+  user = 'host'
+  for (const item of table.items.values()) if (item.pilot) table.exit(item.pilot)
   for (const id of table.hands.keys()) table.release(id)
   for (const id of table.deleted.keys()) if (id !== 'host') table.deleted.delete(id)
   requested = null
@@ -512,8 +566,10 @@ function connect(code) {
       roster()
       lobby()
     },
-    join() {
+    join(id) {
       release()
+      table.exit('host')
+      user = id
       guest = true
       dialog.close()
       view.catalog([])
@@ -580,7 +636,13 @@ function connect(code) {
       for (const row of m.frame) {
         if (
           !Array.isArray(row) ||
-          row.length !== 12 ||
+          row.length !== 18 ||
+          typeof row[12] !== 'string' ||
+          !Number.isInteger(row[13]) ||
+          typeof row[14] !== 'boolean' ||
+          !Number.isSafeInteger(row[15]) ||
+          typeof row[16] !== 'string' ||
+          !Number.isFinite(row[17]) ||
           !Array.isArray(row[10]) ||
           row[10].length > 79 ||
           !row[10].every(
@@ -639,14 +701,21 @@ function tick() {
   }
 }
 function frame() {
+  if (drag?.lift) {
+    const amount = Math.min(drag.lift, Math.max(0, performance.now() - drag.liftTime) * 0.00065)
+    drag.liftTime = performance.now()
+    drag.lift -= amount
+    drag.p.y = Math.min(10, drag.p.y + amount)
+    queueMove()
+  }
   if (drag?.pending && performance.now() - drag.last >= 24) flushMove()
   if (!guest) syncTable()
+  pilot.update(user)
   if (!editor.open) view.draw(selected, hover, selectedPart)
   if (selected) {
     const entry = view.entries.get(selected)
     if (!entry) select()
-    else if (selection.dataset.status !== String(entry.parts[selectedPart]?.pin) + entry.running)
-      select(selected, selectedPart)
+    else if (selection.dataset.status !== status(entry, selectedPart)) select(selected, selectedPart)
   }
   requestAnimationFrame(frame)
 }
@@ -654,6 +723,7 @@ async function boot() {
   await init()
   table = new Table()
   view = new View(canvas)
+  pilot = new Pilot(view, send)
   editor = new Editor(
     (d, id) => {
       if (waiting) return
