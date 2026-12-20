@@ -1,5 +1,6 @@
 import { Vector3, Triangle } from 'three'
 import { clamp } from './pattern.js'
+import { silhouette } from './silhouette.js'
 import { anchorAt, findPanel, horizontal, range, worldPoint } from './features.js'
 
 const up = new Vector3(0, 1, 0)
@@ -105,6 +106,15 @@ export function anatomy(g, d, kind, marks = {}) {
     )
     set('tail', tail)
   } else {
+    // On an upright flat cutout a low hand can be level with the
+    // feet. Use the end of each traced branch even before it has hinges.
+    const tips = kind === 'person' && d.stand && !d.layout?.[0] && silhouette(d, kind)?.tips
+    function tip(name) {
+      if (!tips?.[name]) return
+      const mark = { piece: 0, anchor: tips[name] }
+      const p = findPanel(m, mark)
+      if (p) return { p, v: worldPoint(m, mark) }
+    }
     for (const side of ['left', 'right']) {
       const sign = side === 'left' ? -1 : 1
       const outer = (s) => sign * (across(s) - 0.5)
@@ -112,7 +122,10 @@ export function anatomy(g, d, kind, marks = {}) {
         (s) => outer(s) * 0.22 - height(s) + leaf(s),
         g.samples.filter((s) => outer(s) > 0.025 && height(s) < 0.3),
       )
-      set(side + ' foot', volume && foot && (terminal(foot.p) || splitFeet) ? foot : null)
+      set(
+        side + ' foot',
+        tip(side + ' foot') ?? (volume && foot && (terminal(foot.p) || splitFeet) ? foot : null),
+      )
       if (kind !== 'person') continue
       const hand = g.best(
         (s) => outer(s) + leaf(s) - Math.abs(height(s) - 0.52) * 0.27,
@@ -120,7 +133,10 @@ export function anatomy(g, d, kind, marks = {}) {
           (s) => outer(s) > 0.17 && height(s) > 0.25 && height(s) < 0.89 && s.p !== parts[side + ' foot']?.p,
         ),
       )
-      set(side + ' hand', hand && (terminal(hand.p) || (splitFeet && outer(hand) > 0.4)) ? hand : null)
+      set(
+        side + ' hand',
+        tip(side + ' hand') ?? (hand && (terminal(hand.p) || (splitFeet && outer(hand) > 0.4)) ? hand : null),
+      )
     }
   }
   // On a low four-legged body a foot can be the highest visible point at

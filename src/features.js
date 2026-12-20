@@ -1,5 +1,6 @@
 import { Vector3, Triangle, Box3 } from 'three'
 import { compile, inside, clamp } from './pattern.js'
+import { silhouette } from './silhouette.js'
 import { interior } from './assembly.js'
 
 const V = () => new Vector3()
@@ -125,81 +126,10 @@ export function graph(m, root) {
   }
 }
 
-// Intersect a flat outline with a scan line. Pairing intersections also
-// handles holes and negative space between limbs.
-function bands(poly, axis, v) {
-  const hits = []
-  for (const ring of poly)
-    for (let i = 1; i < ring.length; i++) {
-      const a = ring[i - 1],
-        b = ring[i],
-        j = 1 - axis
-      if (a[axis] > v === b[axis] > v) continue
-      hits.push(a[j] + ((b[j] - a[j]) * (v - a[axis])) / (b[axis] - a[axis]))
-    }
-  hits.sort((a, b) => a - b)
-  const result = []
-  for (let i = 1; i < hits.length; i += 2) if (hits[i] - hits[i - 1] > 4) result.push([hits[i - 1], hits[i]])
-  return result
-}
 export function suggestCreases(d, kind) {
-  if (
-    d.paper.length !== 1 ||
-    d.folds.some((f) => Math.abs(f.angle) > 1) ||
-    d.layout?.[0]?.glue ||
-    !['person', 'dog'].includes(kind)
-  )
-    return d
-  const poly = d.paper[0],
-    xs = poly[0].map((p) => p[0]),
-    ys = poly[0].map((p) => p[1])
-  const x = Math.min(...xs),
-    y = Math.min(...ys),
-    w = Math.max(...xs) - x,
-    h = Math.max(...ys) - y
-  if (w < 38 || h < 60) return d
-  const folds = []
-  function add(axis, at, band) {
-    const point = (u) => (axis ? [u, at] : [at, u])
-    if (band && band[1] - band[0] >= 6)
-      folds.push({ a: point(band[0] + 0.5), b: point(band[1] - 0.5), angle: 0, suggested: true })
-  }
-  // Require persistent separate lower lobes. A rectangle stays rigid.
-  const rows = Array.from({ length: 25 }, (_, n) => {
-    const at = y + h * (0.42 + n * 0.021)
-    return { at, pairs: bands(poly, 1, at) }
-  })
-  const valid = rows.map(
-    (r) =>
-      r.pairs.length >= 2 &&
-      r.pairs.length <= (kind === 'dog' ? 4 : 2) &&
-      r.pairs.every(([a, b]) => b - a < w * 0.46),
-  )
-  const start = valid.findIndex((ok, n) => ok && valid[n + 1] && valid[n + 2] && valid[n + 4])
-  if (start < 0) return d
-  for (const row of [rows[start + 1], rows[Math.round((start + 24) / 2)]]) {
-    if (row.pairs.length !== rows[start].pairs.length) continue
-    for (const band of row.pairs) add(1, row.at, band)
-  }
-  if (kind === 'person') {
-    // Outstretched arms are thin vertical sections outside a deeper trunk.
-    for (const sign of [-1, 1]) {
-      const column = (t) => x + w * (0.5 + t * sign)
-      const arm = (t) =>
-        bands(poly, 0, column(t)).find(([a, b]) => a < y + h * 0.43 && b > y + h * 0.14 && b - a < h * 0.23)
-      let at = 0.4
-      if (!arm(at)) continue
-      while (at > 0.11 && arm(at - 0.02)) at -= 0.02
-      if (at > 0.32) continue
-      for (const t of [at + 0.01, (at + 0.48) / 2]) add(0, column(t), arm(t))
-    }
-    const neck = Array.from({ length: 12 }, (_, i) => {
-      const at = y + h * (0.1 + i * 0.012),
-        band = bands(poly, 1, at)
-      return { at, band: band[0], width: band.length === 1 ? band[0][1] - band[0][0] : Infinity }
-    }).sort((a, b) => a.width - b.width)[0]
-    if (neck.width < w * 0.32) add(1, neck.at, neck.band)
-  }
+  const shape = silhouette(d, kind)
+  if (!shape) return d
+  const { folds, w, h } = shape
   try {
     // Fill only clear gaps. Never move, split or replace a drawn joint.
     const model = compile(d)
