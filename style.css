@@ -1376,6 +1376,25 @@ dialog:has(.preferences) {
   flex-wrap: wrap;
   justify-content: center;
 }
+#rescueList {
+  display: grid;
+  gap: 8px;
+}
+#guide[aria-pressed='true'] {
+  background: #176a59;
+  color: white;
+}
+#behaviour {
+  pointer-events: auto;
+  max-width: 158px;
+}
+#cutSelection {
+  display: grid;
+  gap: 6px;
+}
+#inkOptions .choices {
+  flex-wrap: wrap;
+}
 #currentClip {
   max-width: 144px;
   pointer-events: auto;

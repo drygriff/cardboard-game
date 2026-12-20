@@ -55,6 +55,64 @@ export function nearest(kind, x, y) {
   return dx || dy ? [result[0] + dx, result[1] + dy] : result
 }
 
+// The rectangle covers the whole cell under the press, including on reverse drags.
+// For non-square grids use the cell's axis-aligned bounds.
+function cell(kind, x, y, direction) {
+  if (kind === 'square') {
+    return [x, y].map((v, i) => {
+      const lo = 20 * Math.floor(v / 20) - (v % 20 === 0 && direction[i] < 0 ? 20 : 0)
+      return [lo, lo + 20]
+    })
+  }
+  const h = 10 * Math.sqrt(3)
+  const row = Math.floor((y - H / 2) / h)
+  if (kind === 'triangle') {
+    const top = H / 2 + row * h
+    const start = W / 2 + (row % 2) * 10
+    const left = start + 20 * Math.floor((x - start) / 20)
+    const half = (10 * (y - top)) / h
+    const lo = x - left < half ? left - 10 : x - left > 20 - half ? left + 10 : left
+    return [
+      [lo, lo + 20],
+      [top, top + h],
+    ]
+  }
+  // The omitted vertices of the triangular mesh are the hexagon centres.
+  let closest = Infinity,
+    result
+  for (let j = row - 1; j <= row + 1; j++) {
+    const v = H / 2 + j * h,
+      start = W / 2 + (j % 2) * 30
+    const u = start + 60 * Math.round((x - start) / 60)
+    const d = Math.hypot(x - u, y - v)
+    if (d < closest) {
+      closest = d
+      result = [
+        [u - 20, u + 20],
+        [v - h, v + h],
+      ]
+    }
+  }
+  return result
+}
+// Snap a translation to a lattice repeat so every vertex keeps its alignment.
+// A hex grid repeats from centre to centre, not at every triangle vertex.
+export function gridOffset(kind, dx, dy) {
+  const x = W / 2 + dx,
+    y = H / 2 + dy
+  const [u, v] = kind === 'hex' ? cell(kind, x, y).map(([lo, hi]) => (lo + hi) / 2) : nearest(kind, x, y)
+  return [u - W / 2, v - H / 2]
+}
+export function gridRect(kind, start, end, square = false) {
+  const dir = end.map((v, i) => (v < start[i] ? -1 : 1))
+  const bounds = cell(kind, ...start, dir)
+  const a = bounds.map((b, i) => b[dir[i] < 0 ? 1 : 0])
+  const length = nearest(kind, ...end).map((v, i) =>
+    Math.max(bounds[i][1] - bounds[i][0], (v - a[i]) * dir[i]),
+  )
+  return [a, a.map((v, i) => v + dir[i] * (square ? Math.max(...length) : length[i]))]
+}
+
 export function drawGrid(c, kind, z, overlay = false) {
   const g = grid(kind)
   // Tile a period of the lattice. Scrolling and zooming only change how

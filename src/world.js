@@ -2,7 +2,8 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
-import { withIdle, driveMotors, startMotion, tag } from './motion.js'
+import { clearContacts, unstick } from './recovery.js'
+import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
   followGrip,
   groundCreature,
@@ -34,6 +35,7 @@ const check = (ok, reason = 'Invalid action.') => {
 export class Table {
   constructor() {
     this.serial = 0
+    this.throwSerial = 0
     this.revision = 0
     this.items = new Map()
     this.hands = new Map()
@@ -47,7 +49,10 @@ export class Table {
       [0, 6, -12, 12, 9, 0.2],
       [0, 6, 12, 12, 9, 0.2],
     ]) {
-      this.world.createCollider(R.ColliderDesc.cuboid(w, h, b).setTranslation(x, y, z).setFriction(0.81))
+      const surface = this.world.createCollider(
+        R.ColliderDesc.cuboid(w, h, b).setTranslation(x, y, z).setFriction(0.81),
+      )
+      if (y < 0) this.floor = surface
     }
     this.reset()
   }
@@ -148,6 +153,8 @@ export class Table {
     const id = ++this.serial
     const item = { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
     setupCreature(item, yaw)
+    if (item.creature)
+      item.creature.members = new Set([...item.creature.chain.keys()].map((i) => bodies[i].handle))
     startMotion(item)
     this.items.set(id, item)
     this.revision++
@@ -159,16 +166,28 @@ export class Table {
     if (item.pilot) this.exit(item.pilot)
     if (item.held) this.release(item.held)
     for (const body of item.bodies) this.world.removeRigidBody(body)
+    if (this.thrown?.item === item) this.thrown = null
     this.items.delete(id)
     this.revision++
   }
-  release(user) {
+  release(user, tossed = false) {
     const hand = this.hands.get(user)
     if (!hand) return
     this.hands.delete(user)
     if (hand.carrier) delete hand.carrier.carrying
     delete hand.item.held
     hand.body.setAngularDamping(1.08)
+    if (tossed && !hand.carrier && !hand.item.creature) {
+      const v = hand.body.linvel()
+      if (Math.hypot(v.x, v.y, v.z) > 2.25)
+        this.thrown = {
+          item: hand.item,
+          body: hand.body,
+          serial: ++this.throwSerial,
+          age: 0,
+          radius: Math.hypot(hand.item.size.x, hand.item.size.z) / 2,
+        }
+    }
   }
   // Only the host stores undo records. A client can restore its own most recent
   // deletion, but cannot choose another player's object or supply a pose.
@@ -177,7 +196,15 @@ export class Table {
     this.exit(user)
     this.deleted.delete(user)
   }
+  stopGuide(user) {
+    for (const item of this.items.values())
+      if (item.creature?.guide === user) {
+        item.creature.guide = null
+        item.creature.target = null
+      }
+  }
   exit(user) {
+    this.stopGuide(user)
     for (const item of this.items.values())
       if (item.pilot === user) {
         this.release(user)
@@ -235,7 +262,10 @@ export class Table {
       const item = this.items.get(id)
       item.running = entry.running
       Object.assign(item, entry.motion)
-      if (item.creature) item.creature.yaw = entry.yaw
+      if (item.creature) {
+        item.creature.yaw = entry.yaw
+        item.creature.behaviour = entry.behaviour
+      }
       item.bodies.forEach((body, i) => {
         const [x, y, z, a, b, c, w, pin] = entry.poses[i]
         body.setRotation({ x: a, y: b, z: c, w }, true)
@@ -248,8 +278,9 @@ export class Table {
       return id
     }
     if (m?.type === 'exit') return this.exit(user)
+    if (m?.type === 'stopGuide') return this.stopGuide(user)
     if (m?.type === 'release') {
-      this.release(user)
+      this.release(user, true)
       return
     }
     if (m?.type === 'place') {
@@ -277,7 +308,34 @@ export class Table {
       check(!item.bodies[item.creature.root].isFixed(), 'Unpin the creature first.')
       this.exit(user)
       this.release(user)
+      item.creature.guide = null
+      item.creature.target = null
+      resetInput(item)
       item.pilot = user
+      return
+    }
+    if (['behaviour', 'guide', 'target', 'unstick'].includes(m.type)) {
+      const c = item.creature
+      check(c, 'Select a creature first.')
+      check(!item.pilot || item.pilot === user, 'This creature is occupied.')
+      if (m.type === 'unstick') {
+        check(!item.held, 'Release the creature first.')
+        check(![...c.chain.keys()].some((i) => item.bodies[i].isFixed()), 'Unpin the creature first.')
+        check(unstick(this, item), 'Make some room on the table first.')
+      } else if (m.type === 'behaviour') {
+        check(behaviours.includes(m.mode))
+        c.behaviour = m.mode
+        c.roam = null
+        c.timer = 0.1
+      } else if (m.type === 'guide') {
+        check(!item.pilot, 'Leave the creature first.')
+        check(!c.guide || c.guide === user, 'Someone is guiding this creature.')
+        this.stopGuide(user)
+        c.guide = user
+      } else if (c.guide === user) {
+        check(coords(m.at, 2))
+        c.target = { x: clamp(m.at[0], -11.2, 11.2), z: clamp(m.at[1], -11.2, 11.2) }
+      }
       return
     }
     if (m.type === 'drive' || m.type === 'pickup') {
@@ -322,6 +380,7 @@ export class Table {
           ragdoll: item.ragdoll,
         },
         yaw: item.creature?.yaw,
+        behaviour: item.creature?.behaviour,
         phases: item.motors.map(({ pos, from }) => ({ pos, from })),
       })
       if (history.length > 20) history.shift()
@@ -362,9 +421,11 @@ export class Table {
   }
   step() {
     const dt = this.world.timestep
+    if (this.thrown && ((this.thrown.age += dt) > 9 || this.thrown.item.held || this.thrown.body.isFixed()))
+      this.thrown = null
     for (const item of this.items.values()) {
       if (item.cooldown > 0) item.cooldown -= dt
-      const state = moveCreature(item, dt)
+      const state = moveCreature(item, dt, this.thrown)
       const run = item.running && !item.ragdoll
       if (!run) item.state = state
       if (run) {
@@ -394,7 +455,10 @@ export class Table {
       body.setLinvel(vel, true)
     }
     this.world.step()
-    for (const item of this.items.values()) groundCreature(item, dt)
+    for (const item of this.items.values()) {
+      groundCreature(item, dt)
+      clearContacts(this, item, dt)
+    }
     for (const { body, before, item } of this.hands.values()) {
       // Asymmetric inertia and contacts can turn a body farther during the solve.
       const q = new Quaternion().copy(body.rotation()).normalize()
@@ -451,6 +515,8 @@ export class Table {
         carrying || 0,
         state,
         creature?.yaw ?? 0,
+        creature?.behaviour ?? 'off',
+        creature?.guide ?? '',
       ],
     )
   }

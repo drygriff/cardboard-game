@@ -1,6 +1,6 @@
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { Pilot } from './pilot.js'
-import { tag } from './motion.js'
+import { tag, behaviours } from './motion.js'
 import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
 import { Room, valid } from './net.js'
@@ -48,8 +48,22 @@ function sound(n = 350) {
   } catch {}
 }
 const status = (item, part) =>
-  [item.parts[part]?.pin, item.running, item.pilot, item.ragdoll, item.clip].join('/')
+  [item.parts[part]?.pin, item.running, item.pilot, item.ragdoll, item.clip, item.behaviour, item.guide].join(
+    '/',
+  )
+let guiding,
+  guidePoint,
+  sentAt = 0
+function stopGuide() {
+  if (guiding) send({ type: 'stopGuide' })
+  guiding = guidePoint = null
+}
+function guideAt(x, y) {
+  const point = view.point(x, y)
+  guidePoint = [clamp(point.x, -11.2, 11.2), clamp(point.z, -11.2, 11.2)]
+}
 function select(id, part = 0) {
+  if (guiding && id !== guiding) stopGuide()
   selectedPart = part
   selected = id
   const item = view.entries.get(id)
@@ -58,7 +72,30 @@ function select(id, part = 0) {
   selection.dataset.status = status(item, part)
   $('#selection b').textContent = (item.parts[part]?.pin ? 'Pinned · ' : '') + item.d.name
   const creature = tag(item.d, 'creature')
-  $('#inhabit').hidden = $('#ragdoll').hidden = !creature
+  $('#inhabit').hidden =
+    $('#ragdoll').hidden =
+    $('#guide').hidden =
+    $('#unstick').hidden =
+    $('#behaviour').hidden =
+      !creature
+  const mode = $('#behaviour')
+  mode.value = item.behaviour
+  mode.disabled = $('#unstick').disabled = !!item.pilot
+  mode.onchange = () => {
+    send({ type: 'behaviour', mode: mode.value, id })
+    mode.blur()
+  }
+  const guide = $('#guide')
+  const mine = item.guide === user
+  guide.disabled = !!item.pilot || (!!item.guide && !mine)
+  guide.textContent = mine ? 'Stop following' : item.guide ? 'Guided' : 'Follow mouse'
+  guide.setAttribute('aria-pressed', mine)
+  guide.onclick = () => {
+    if (mine) return stopGuide()
+    guiding = id
+    send({ type: 'guide', id })
+    toast('Point or tap on the table. Esc stops following.')
+  }
   $('#inhabit').disabled = !!item.pilot
   $('#inhabit').textContent = item.pilot ? 'Occupied' : 'Inhabit'
   $('#ragdoll').textContent = item.ragdoll ? 'Stand up' : 'Ragdoll'
@@ -142,6 +179,7 @@ function act(type, id = selected, part = selectedPart) {
     select()
     return
   }
+  if (['inhabit', 'edit', 'delete'].includes(type)) stopGuide()
   if (type === 'inhabit') release()
   if (type === 'edit') {
     release()
@@ -215,6 +253,10 @@ function down(e) {
       pointer: e.pointerId,
     }
   } else {
+    if (!e.button && guiding) {
+      guideAt(x, y)
+      return
+    }
     if (!e.button) select()
     drag = { x, y, pan: e.button === 1 || e.shiftKey, point: view.point(x, y), pointer: e.pointerId }
   }
@@ -286,8 +328,9 @@ function move(e) {
     }
   }
   if (!drag) {
+    if (guiding) guideAt(x, y)
     hover = view.hit(x, y)
-    canvas.style.cursor = hover ? (tool === 'grab' ? 'grab' : 'pointer') : 'default'
+    canvas.style.cursor = hover ? (tool === 'grab' ? 'grab' : 'pointer') : guiding ? 'crosshair' : 'default'
     return
   }
   if (drag.pointer !== e.pointerId) return
@@ -343,6 +386,7 @@ function bind() {
     view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
   }
   window.addEventListener('blur', () => {
+    stopGuide()
     pilot.clear()
     touches.clear()
     release()
@@ -398,6 +442,10 @@ function bind() {
     if (key === 'f') act('pin')
     if (key === 'p') act('power')
     if (key === 'i') act('inhabit')
+    if (key === 'u') {
+      if (tag(view.entries.get(selected)?.d ?? {}, 'creature')) act('unstick')
+      else rescueList()
+    }
     if (key === 'r') act('ragdoll')
     if (key === 'x') act('fire')
   })
@@ -441,21 +489,44 @@ function help() {
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
+ <p>Creatures wander freely. Dogs also chase objects you throw. Select a creature to change this or turn AI off. Follow mouse guides it toward the pointer or a tap. Press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
  <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
+}
+function rescueList() {
+  message(
+    'Unstick a creature',
+    '<p>Choose a creature to move it onto a clear spot on the table.</p><div id="rescueList"></div>',
+  )
+  const list = $('#rescueList')
+  for (const item of view.entries.values()) {
+    if (!tag(item.d, 'creature')) continue
+    const b = document.createElement('button')
+    b.textContent = item.d.name + ' #' + item.id + (item.pilot ? ' · Occupied' : item.held ? ' · Held' : '')
+    b.disabled = !!(item.pilot || item.held)
+    b.onclick = () => {
+      dialog.close()
+      setTool('grab')
+      select(item.id)
+      act('unstick')
+    }
+    list.append(b)
+  }
+  if (!list.childElementCount) list.textContent = 'There are no creatures on the table.'
 }
 function settings() {
   message(
     'Settings',
     `${settingsUI()}<p id="count">${view.entries.size} / ${limit} objects</p>
- <button id="focus">Reset camera</button>` +
+ <button id="focus">Reset camera</button><button id="rescueMenu">Unstick a creature</button>` +
       (guest
         ? '<p>The host controls the table.</p>'
         : '<button id="reset">Restore starter scene</button><button id="empty">Clear table</button>') +
       '<p>Tables last for this session. Save a pattern in the editor to keep it in this browser.</p>',
   )
   wireSettings(updateSettings)
+  $('#rescueMenu').onclick = rescueList
   $('#focus').onclick = () => {
     view.home()
     dialog.close()
@@ -485,9 +556,13 @@ function roster() {
   if (active) $('#people').textContent = players.length + '/4  ·  ' + players.join('  ·  ')
 }
 function leave(reason) {
+  stopGuide()
   release()
   user = 'host'
-  for (const item of table.items.values()) if (item.pilot) table.exit(item.pilot)
+  for (const item of table.items.values()) {
+    if (item.pilot) table.exit(item.pilot)
+    if (item.creature?.guide) table.stopGuide(item.creature.guide)
+  }
   for (const id of table.hands.keys()) table.release(id)
   for (const id of table.deleted.keys()) if (id !== 'host') table.deleted.delete(id)
   requested = null
@@ -640,7 +715,9 @@ function connect(code) {
       for (const row of m.frame) {
         if (
           !Array.isArray(row) ||
-          row.length !== 18 ||
+          row.length !== 20 ||
+          !behaviours.includes(row[18]) ||
+          typeof row[19] !== 'string' ||
           typeof row[12] !== 'string' ||
           !Number.isInteger(row[13]) ||
           typeof row[14] !== 'boolean' ||
@@ -715,6 +792,16 @@ function frame() {
   if (drag?.pending && performance.now() - drag.last >= 24) flushMove()
   if (!guest) syncTable()
   pilot.update(user)
+  if (guiding) {
+    const entry = view.entries.get(guiding)
+    if (editor.open || dialog.open || !entry || entry.pilot || (entry.guide && entry.guide !== user))
+      stopGuide()
+    else if (guidePoint && performance.now() - sentAt >= 45) {
+      send({ id: guiding, type: 'target', at: guidePoint })
+      guidePoint = null
+      sentAt = performance.now()
+    }
+  }
   if (!editor.open) view.draw(selected, hover, selectedPart)
   if (selected) {
     const entry = view.entries.get(selected)

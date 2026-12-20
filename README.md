@@ -39,6 +39,14 @@ Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle
 
 Drag a number sideways to change it. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
 
+## Move and copy cutouts
+
+Choose **Cut → Select**. Click a piece or drag a selection box from empty space. Shift-click adds or removes a piece. Drag the selection to move it, use the arrow keys to nudge, or hold Shift with an arrow for a one-unit adjustment. Leave room between pieces. Use **Line cut** first if you want to separate part of a connected outline.
+
+Use **Copy** and **Paste** or Ctrl/Cmd + C and V, including between sheets in the same session. **Duplicate** makes a copy in one step. The new pieces arrive beside the existing pattern, selected and ready to move. Ctrl/Cmd + A selects all, Delete removes the selection, and Ctrl/Cmd + Z undoes an edit. Keep at least one piece on the sheet.
+
+Ink, erased areas, creases, keyed angles and anchored labels travel with their pieces. Copy both ends of a glue bond to include it. Moving a glued piece in Cut changes its position on the sheet and preserves the bond in Fold.
+
 ## Design library
 
 Open **Library** on the table with **L**, or click the folder in the editor. Search by name, description, folder or label. **Built-in** contains the six objects from the starting table, Paper pal, Patch and Skitter. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
@@ -103,6 +111,14 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 - **Creature** works with a single rigid piece and no animations. Glue parts or connect them with hinges so they move together. Pick a torso face for a stable camera. Standing and walking follow changes in leg length to keep the lowest point on the mat. Powered joints hold the chosen pose while standing, including with **Walking ground IK** off. New automatic idle clips leave hips, knees and ankles at their Fold angles. Optional **Walking ground IK** adjusts powered joints near the floor. It does not plan steps over obstacles. Ragdoll releases the motors and upright control. Other players can still grab you.
 - **Launcher** uses a snapshot of the selected save. Start with a small cutout, save it, then select it under **Payload** on a different design. Place the muzzle just outside the body to avoid colliding with the launcher. Each shot becomes a regular object and counts toward the table limit. Add Holdable to use the launcher while inhabiting a creature.
 
+## Guide or rescue a creature
+
+Creatures wander and pause on their own. Dogs also chase the latest object you throw and then resume wandering. Flick a loose object and release it to try this. A **static** description starts with AI off. Selecting a creature shows **Wander**, **Wander + chase** and **AI off**. This menu affects the current table instance. Set **Advanced → Labels → Creature → Behaviour** and save the design to keep a different default.
+
+Choose **Follow mouse** and point or tap on the table. This works with AI off. Choose **Stop following** or press Esc to resume the selected behaviour. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer toward a target directly, so guide them around a wall in stages.
+
+A creature embedded in cardboard can recover automatically. Press **U** or click **Unstick** on a selected or inhabited creature to stand it in a nearby clear spot. If you can't click it, use **Settings → Unstick a creature** or press U with nothing selected. Release or unpin it first.
+
 ## Build an assembly
 
 Cut all the way through a sheet with **Line cut**, or use **Add** to draw a second shape away from the first. In **Fold → Arrange & glue**, select a piece in the list or click a face. Drag to move it, press or release Shift during the drag to switch height control, or enter exact positions and rotations. Position units match the flat pattern, with the origin at the sheet centre.
@@ -117,6 +133,10 @@ When a flap moves, any pieces glued onto it move with it. Loose pieces simulate 
 
 **Grid snap** starts on. **Smart snap** starts on in both views. In Cut it finds corners, edge midpoints, nearby edges and horizontal or vertical alignments. Explicit grid snapping takes priority. In Fold it catches common angles every 15° and aligns nearby vertices and edge midpoints while arranging. Typed angles stay exact.
 
+A snapped **Rectangle** includes its starting cell in either drag direction. Click once for a single cell. On triangular and hexagonal grids the rectangle encloses the cell.
+
+Turn **Snap** off to see **Detail** for Freehand, Marker and Eraser. The default of 25 simplifies small wiggles. At 100 you get the former precision. Use **Draw → Eraser** to restore the cardboard texture under marker strokes and fills. Adjust Width to change the brush size. Use **Erase folds** for creases.
+
 Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add colour** starts from the selected swatch and supports HSV sliders and six-digit hex. The sidebar shows visible colours and keeps unused swatches available for this editing session. Reopening a design rebuilds the palette from its visible paint.
 
 ## Controls
@@ -127,6 +147,7 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Scroll while holding | Zoom the camera |
 | Hold right-click while left-dragging | Rotate a piece, up to 240° per second |
 | Add Shift while rotating | Roll around the camera axis with horizontal movement |
+| U | Unstick a selected or inhabited creature, or choose from a list |
 | I | Inhabit the selected creature or leave it |
 | WASD, drag, Space | Move, look and jump while inhabiting |
 | V, R, Esc | Switch first/third person, toggle ragdoll, leave creature |

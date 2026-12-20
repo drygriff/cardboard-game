@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { $, icon, toast } from './icons.js'
 import { escapeText as esc } from './controls.js'
-import { tag, sample } from './motion.js'
+import { tag, sample, defaultBehaviour } from './motion.js'
 import { compile, poseFrame } from './pattern.js'
 import { rig } from './assembly.js'
 import { partFor, direction } from './creatures.js'
@@ -223,6 +223,7 @@ export class Description {
       }
       <div class="wordChips">${tags.map((w) => '<b>' + esc(w) + '</b>').join('')}</div>
       <strong>${message}</strong>
+      ${t ? '<p>' + { off: 'AI off', wander: 'Wanders', chase: 'Wanders and chases thrown objects' }[defaultBehaviour(t, d)] + ' · Change on the table or in Labels.</p>' : ''}
       ${
         clips.length
           ? `<div class="row"><select id="motionChoice" class="propsSelect" aria-label="Preview animation">${clips.map(({ c, i }) => `<option value="${i}">${esc(c.name)}</option>`).join('')}</select>

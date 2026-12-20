@@ -49,15 +49,35 @@ export function paperCanvas() {
   kraft = c.canvas
   return kraft
 }
-export function drawInk(c, s) {
-  c.fillStyle = c.strokeStyle = s.c
+export function drawInk(c, s, paper, transparent = false) {
+  const scoped = paper && s.pieces
+  if (scoped || s.erase) c.save()
+  if (scoped) {
+    c.beginPath()
+    for (const i of s.pieces)
+      for (const ring of paper[i]) {
+        c.moveTo(...ring[0])
+        for (const p of ring) c.lineTo(...p)
+        c.closePath()
+      }
+    c.clip('evenodd')
+  }
+  if (s.erase) {
+    c.globalAlpha = 1
+    if (transparent) c.globalCompositeOperation = 'destination-out'
+  }
+  c.fillStyle = c.strokeStyle = s.erase && !transparent ? c.createPattern(paperCanvas(), 'repeat') : s.c
+  inkPath(c, s)
+  if (s.w) c.stroke()
+  else c.fill()
+  if (scoped || s.erase) c.restore()
+}
+export function inkPath(c, s) {
   c.lineCap = c.lineJoin = 'round'
   c.lineWidth = s.w || 1
   c.beginPath()
   for (const [x, y] of s.p) c.lineTo(x, y)
   if (s.p.length === 1) c.lineTo(s.p[0][0] + 0.01, s.p[0][1])
-  if (s.w) c.stroke()
-  else c.fill()
 }
 // Large nets and imported pieces share the same fixed-size print atlas.
 export function atlas(paper) {
@@ -79,7 +99,7 @@ function print(d, box) {
   c.translate(-box.left, -box.top)
   kraftFill(c, box)
   c.globalAlpha = 0.96
-  for (const s of d.ink) drawInk(c, s)
+  for (const s of d.ink) drawInk(c, s, d.paper)
   c.globalAlpha = 1
   // The fibers are visible through the marker.
   c.globalCompositeOperation = 'overlay'

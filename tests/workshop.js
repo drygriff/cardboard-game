@@ -25,12 +25,12 @@ try {
   await p.click('#create')
   assert.equal(await p.getAttribute('#smartCut', 'aria-pressed'), 'true')
   await draw(p, 'rect', [
-    [200, 195],
+    [205, 205],
     [660, 565],
   ])
   await p.click('[data-mode=add]')
   await draw(p, 'rect', [
-    [720, 320],
+    [725, 325],
     [820, 460],
   ])
   await draw(p, 'fold', [

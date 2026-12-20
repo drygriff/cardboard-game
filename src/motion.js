@@ -2,6 +2,9 @@
 // clip (or the starting pose), so imported machines can keep separate clocks.
 import { sample, insertKey } from './keyframes.js'
 export { sample }
+export const behaviours = ['wander', 'chase', 'off']
+export const defaultBehaviour = (t, d) =>
+  t.behaviour ?? (d.description?.traits?.includes('still') ? 'off' : t.profile === 'dog' ? 'chase' : 'wander')
 export const states = ['default', 'manual', 'idle', 'walk', 'jump', 'fall']
 export const labels = {
   creature: {
@@ -103,7 +106,12 @@ export function validateMotion(d, check, validateAmmo) {
       )
     if (t.word === 'creature')
       check(
-        small(t.speed, 10) && t.speed >= 0 && small(t.jump, 12) && t.jump >= 0 && typeof t.ik === 'boolean',
+        (t.behaviour == null || behaviours.includes(t.behaviour)) &&
+          small(t.speed, 10) &&
+          t.speed >= 0 &&
+          small(t.jump, 12) &&
+          t.jump >= 0 &&
+          typeof t.ik === 'boolean',
         'Check creature settings.',
       )
     if (t.word === 'launcher') {

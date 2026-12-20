@@ -1,4 +1,5 @@
 import { smartButton, foldTools, hingeUI, wireHinge, configureMode, positionValues } from './folding.js'
+import { CutSelection, selectionUI } from './selection.js'
 import { snapCut } from './snapping.js'
 import { recut } from './assembly.js'
 import { sensitivity } from './settings.js'
@@ -17,8 +18,12 @@ import { foldList, scrubNumbers } from './controls.js'
 import { StripTool, stripUI } from './strip-tool.js'
 import { atlas, kraftFill, drawInk } from './material.js'
 
-import { drawGrid, nearest, touchesCrease } from './grid.js'
+import { drawGrid, gridRect, nearest, touchesCrease } from './grid.js'
 const tools = {
+  select: [
+    'Select',
+    'Drag a piece to move it. Shift-click or drag a box from empty space to select several. Use arrow keys to nudge, Shift for fine moves, and Ctrl/Cmd+C or V to copy or paste.',
+  ],
   free: ['Freehand', 'Drag a loop to cut a custom shape. Release to close it.'],
   line: ['Line cut', 'Drag to cut a straight slit. Go past both edges to split a piece.'],
   poly: ['Polygon', 'Click each corner, then click the first point or press Enter.'],
@@ -34,7 +39,7 @@ const tools = {
     'Drag across a flap. The crease extends to its edges. Drag an end to adjust it, then open Fold.',
   ],
   erase: ['Erase folds', 'Click a crease or swipe through several. Undo restores the whole stroke.'],
-  ink: ['Draw', 'Draw with a marker or fill a panel between creases.'],
+  ink: ['Draw', 'Draw, fill a panel, or erase ink to reveal the cardboard.'],
   base: ['Base', 'Click a panel to keep it still when folding.'],
   delete: ['Discard', 'Click a loose piece to remove it.'],
 }
@@ -90,7 +95,7 @@ const html = `
  ${timelineUI}
  <aside class="properties">
  <section id="cutOptions">
- <h3 id="toolTitle"></h3>
+ <h3 id="toolTitle"></h3>${selectionUI}
  <div id="cutMode">${pick('mode', [
    ['keep', 'Keep inside'],
    ['cut', 'Cut away'],
@@ -101,8 +106,11 @@ const html = `
  <div id="inkOptions">${pick('brush', [
    ['pen', 'Marker'],
    ['fill', 'Fill panel'],
- ])}${colourUI()}</div>
+   ['eraser', 'Eraser'],
+ ])}</div>
+ <label id="detail" hidden>Detail <input type="range" min="0" max="100" value="25"><output>25</output></label>
  <label id="weight">Width <input type="range" min="2" max="100" value="14"><output></output></label>
+ <div id="paints">${colourUI()}</div>
  <p id="details"></p>
  <button class="plain" data-cmd="eraseAll">Clear all creases</button>
  <button class="primary" data-cmd="finish" hidden>Close polygon</button>
@@ -152,9 +160,15 @@ export class Editor {
     this.closed = closed
     stage.innerHTML = html
     this.el = $('#pattern')
+    this.selection = new CutSelection(this)
     this.colours = new Colours(this)
     this.brush = 'pen'
     this.width = 14
+    this.detail = 25
+    $s('#detail input').oninput = (e) => {
+      this.detail = +e.target.value
+      $s('#detail output').value = this.detail
+    }
     this.slit = 5
     this.mode = 'keep'
     this.cutSnap = true
@@ -194,6 +208,12 @@ export class Editor {
     el.onpointermove = (e) => this.move(e)
     el.onpointerup = (e) => this.finish(e)
     el.onpointercancel = () => this.cancel()
+    el.onpointerleave = () => {
+      if (this.brushTip) {
+        this.brushTip = null
+        this.draw()
+      }
+    }
     el.onwheel = (e) => {
       e.preventDefault()
       this.magnify(Math.exp(-e.deltaY * 0.001 * sensitivity('zoom')), e)
@@ -345,6 +365,7 @@ export class Editor {
     this.refresh()
   }
   options() {
+    this.selection.render()
     this.colours.render()
     configureMode(this)
     for (const [key, value] of Object.entries({
@@ -365,7 +386,10 @@ export class Editor {
       : tools[this.tool][1] +
         (!$('#cutMode').hidden && this.mode === 'add' ? ' Leave a gap to make a separate piece.' : '')
     $('#inkOptions').hidden = this.tool !== 'ink'
-    $('#weight').hidden = !(this.tool === 'line' || (this.tool === 'ink' && this.brush === 'pen'))
+    const drawing = this.tool === 'ink' && this.brush !== 'fill'
+    $('#paints').hidden = this.tool !== 'ink' || this.brush === 'eraser'
+    $('#detail').hidden = this.snap || (!drawing && this.tool !== 'free')
+    $('#weight').hidden = !(this.tool === 'line' || drawing)
     const v = this.tool === 'line' ? this.slit : this.width
     $s('#weight input').value = v
     $s('#weight output').value = v
@@ -511,6 +535,7 @@ export class Editor {
         toast('A crease missed the cardboard and was removed.')
       }
       if (record) this.record(this.d)
+      if (this.d.paper !== next.paper) this.selection.clear()
       this.file = file
       if (this.d.folds.length !== next.folds.length || this.d.paper !== next.paper) this.joints.clear()
       this.d = next
@@ -601,9 +626,9 @@ export class Editor {
     c.clip(path, 'evenodd')
     kraftFill(c, atlas(this.d.paper))
     c.globalAlpha = 0.96
-    for (const s of this.d.ink) drawInk(c, s)
+    for (const s of this.d.ink) drawInk(c, s, this.d.paper)
+    if (this.tool === 'ink' && this.stroke) drawInk(c, this.mark(this.points()))
     if (this.snap) drawGrid(c, this.gridKind, z, true)
-    if (this.tool === 'ink' && this.stroke) drawInk(c, { p: this.stroke, c: this.ink, w: this.width })
     c.restore()
     for (const [i, group] of this.model.hinges.entries()) {
       if (this.erasing?.ids.has(i)) continue
@@ -630,6 +655,17 @@ export class Editor {
       c.textBaseline = 'middle'
       c.fillText(i + 1, u, v)
     }
+    if (this.brushTip && this.tool === 'ink' && this.brush !== 'fill' && !this.colours.picking) {
+      c.beginPath()
+      c.arc(...this.brushTip, this.width / 2, 0, Math.PI * 2)
+      c.lineWidth = 2 / z
+      c.strokeStyle = '#fff6de'
+      c.stroke()
+      c.lineWidth = 1 / z
+      c.strokeStyle = '#492c1c'
+      c.stroke()
+    }
+    if (this.tool === 'select') this.selection.draw(c, z)
     if (this.tool === 'wrap') this.strip.draw(c, z)
     if (this.guide) {
       c.beginPath()
@@ -671,7 +707,7 @@ export class Editor {
     if (this.stroke && this.tool !== 'ink') {
       const points = outline(
         this.tool,
-        this.tool === 'poly' && this.cursor ? [...this.stroke, this.cursor] : this.stroke,
+        this.tool === 'poly' && this.cursor ? [...this.stroke, this.cursor] : this.points(),
       )
       const closed = ['free', 'rect', 'oval', 'regular', 'poly'].includes(this.tool)
       c.lineWidth = this.tool === 'line' ? this.slit : 2 / z
@@ -700,7 +736,8 @@ export class Editor {
     const b = this.el.getBoundingClientRect()
     let x = (e.clientX - b.left - this.x) / this.z,
       y = (e.clientY - b.top - this.y) / this.z
-    if (this.tool === 'wrap') return [x, y]
+    if (this.tool === 'wrap' || this.tool === 'select' || (this.tool === 'rect' && this.snap))
+      return round([x, y])
     if (this.snap && !this.colours.picking && !['erase', 'base', 'delete'].includes(this.tool)) {
       ;[x, y] = nearest(this.gridKind, x, y)
     }
@@ -737,8 +774,15 @@ export class Editor {
       return
     }
     const p = this.point(e)
+    if (this.tool === 'select') return this.selection.start(p, e.shiftKey)
     if (this.tool === 'wrap') return this.strip.start(p)
     if (this.colours.picking) return this.colours.sample(p)
+    if (this.tool === 'rect' && this.snap) {
+      this.rectStart = p
+      this.stroke = gridRect(this.gridKind, p, p, e.shiftKey).map(round)
+      this.draw()
+      return
+    }
     if (this.tool === 'erase') {
       this.erasing = { ids: new Set(), point: p }
       this.eraseTo(p)
@@ -791,7 +835,12 @@ export class Editor {
       this.draw()
       return
     }
+    if (this.tool === 'select') return this.selection.move(this.point(e))
     if (this.tool === 'wrap') return this.strip.move(this.point(e))
+    if (this.tool === 'ink' && this.brush !== 'fill' && !this.colours.picking) {
+      this.brushTip = this.point(e)
+      if (!this.stroke) return this.draw()
+    }
     if (this.erasing) return this.eraseTo(this.point(e))
     if (!this.stroke) {
       if (
@@ -805,15 +854,20 @@ export class Editor {
       return
     }
     const p = this.point(e)
-    if (this.tool === 'poly') this.cursor = p
+    if (this.rectStart) this.stroke = gridRect(this.gridKind, this.rectStart, p, e.shiftKey).map(round)
+    else if (this.tool === 'poly') this.cursor = p
     else if (['free', 'ink'].includes(this.tool)) {
       if (dist(this.stroke.at(-1), p) > 0.8 && this.stroke.length < 2000) this.stroke.push(p)
     } else this.stroke[1] = p
     this.draw()
   }
   cancel() {
+    this.selection.clear()
+    this.selection.render()
     this.strip.reset()
     this.guide = null
+    this.brushTip = null
+    this.rectStart = null
     this.erasing = null
     this.stroke = null
     this.dragFold = null
@@ -826,6 +880,7 @@ export class Editor {
       this.panning = null
       return
     }
+    if (this.tool === 'select') return this.selection.finish(this.point(e))
     if (this.tool === 'wrap' && this.strip.anchor) return this.strip.add()
     if (this.erasing) {
       this.eraseTo(this.point(e))
@@ -849,15 +904,23 @@ export class Editor {
       return false
     }
   }
+  points() {
+    const base = this.tool === 'ink' ? 1 : 1.45
+    const factor = !this.snap && ['free', 'ink'].includes(this.tool) ? 10 ** (1 - this.detail / 100) : 1
+    return simplify(this.stroke, base * factor)
+  }
+  mark(p) {
+    return { p, c: this.ink, w: this.width, erase: this.brush === 'eraser' || undefined }
+  }
   applyStroke() {
-    const p = simplify(this.stroke, this.tool === 'ink' ? 1 : 1.45),
+    const p = this.points(),
       a = p[0],
       b = p.at(-1),
       d = this.d,
       moved = this.dragFold
     this.cancel()
     try {
-      if (this.tool === 'ink') this.commit({ ...d, ink: [...d.ink, { p, c: this.ink, w: this.width }] })
+      if (this.tool === 'ink') this.commit({ ...d, ink: [...d.ink, this.mark(p)] })
       else if (this.tool === 'fold') {
         if (dist(a, b) < 4) return
         const folds = d.folds.slice()
@@ -911,6 +974,16 @@ export class Editor {
         return
       }
     }
+    if (!this.folded && !e.target.matches('input,select')) {
+      if (
+        this.tool !== 'select' &&
+        (e.ctrlKey || e.metaKey) &&
+        (e.key.toLowerCase() === 'a' || (e.key.toLowerCase() === 'v' && this.selection.clipboard))
+      ) {
+        this.click($s('[data-draw=select]'), e)
+      }
+      if (this.tool === 'select' && this.selection.key(e)) return
+    }
     if (this.strip.edge && e.key.toLowerCase() === 'r') {
       $('#stripTurn').value = (+$('#stripTurn').value + 15) % 360
       this.strip.snap = false
@@ -950,6 +1023,7 @@ export class Editor {
   }
   click(btn, event) {
     if (!btn) return
+    if (btn.dataset.pieceAction) return this.selection.action(btn.dataset.pieceAction)
     const { cmd, draw, mode, color, brush } = btn.dataset
     if (draw || mode || color || brush) {
       this.cancel()

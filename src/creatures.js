@@ -1,5 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
-import { tag } from './motion.js'
+import { steer } from './steering.js'
+import { tag, defaultBehaviour } from './motion.js'
 import { worldPoint } from './features.js'
 import { clamp, inside, compile } from './pattern.js'
 
@@ -54,7 +55,19 @@ export function setupCreature(item, yaw) {
       }
     }
   }
-  item.creature = { t, hand, root, chain, yaw: yaw + t.yaw * rad, move: [0, 0], grounded: false, jump: false }
+  item.creature = {
+    t,
+    hand,
+    root,
+    chain,
+    behaviour: defaultBehaviour(t, item.d),
+    timer: 0.8,
+    radius: Math.hypot(item.size.x, item.size.z) / 2,
+    yaw: yaw + t.yaw * rad,
+    move: [0, 0],
+    grounded: false,
+    jump: false,
+  }
   item.ragdoll = false
 }
 export function resetInput(item) {
@@ -87,10 +100,11 @@ function free(item) {
     ![...item.creature.chain.keys()].some((i) => item.bodies[i].isFixed())
   )
 }
-export function moveCreature(item, dt) {
+export function moveCreature(item, dt, thrown) {
   if (!item.creature) return ''
   const c = item.creature
   c.active = free(item)
+  steer(item, dt, thrown)
   c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
   if (!c.active) {
     c.grounded = c.leaping = false
@@ -99,12 +113,13 @@ export function moveCreature(item, dt) {
   }
   const { root, t, chain, move, grounded, yaw } = c
   const body = item.bodies[root]
-  const moving = !!item.pilot && (move[0] !== 0 || move[1] !== 0)
+  const controlled = item.pilot || c.steering
+  const moving = controlled && (move[0] !== 0 || move[1] !== 0)
   const jumping = !!item.pilot && c.jump && grounded && t.jump > 0
   c.jump = false
   if (!c.supported) standUpright(item, dt)
   body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-  if (item.pilot) {
+  if (controlled) {
     const desired = new Vector3(move[0], 0, move[1])
       .clampLength(0, 1)
       .applyQuaternion(yawRotation(yaw))
@@ -218,8 +233,15 @@ export function groundCreature(item, dt) {
   const height = body.translation().y
   // Folding a planted leg shortens the stance, even when the torso has
   // barely moved. Follow that change without starting a fall/idle cycle.
-  const planted = c.supported && c.grounded && height - c.lastHeight < 0.04
-  c.grounded = (planted || y < (item.state === 'walk' ? 0.1 : 0.04)) && (!c.leaping || body.linvel().y < 0)
+  const planted = c.supported && c.grounded && c.onMat && height - c.lastHeight < 0.04
+  c.grounded = (planted || y < 0.023) && (!c.leaping || body.linvel().y < 0)
+  c.onMat = c.grounded
+  // Never pull a creature standing on a roof or platform down to the mat.
+  if (c.onObstacle && !c.leaping && !c.onMat) {
+    c.grounded = true
+    c.lastHeight = height
+    return
+  }
   if (c.grounded) c.leaping = false
   if (c.supported && c.grounded) {
     // Moving the stance onto the mat has resolved the impact. Leaving
@@ -230,7 +252,7 @@ export function groundCreature(item, dt) {
       const b = item.bodies[i]
       const v = b.linvel()
       v.y = (v.y - impact) * 0.35
-      if (!item.pilot) {
+      if (!item.pilot && !c.steering) {
         v.x *= 0.85
         v.z *= 0.85
       }

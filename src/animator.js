@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { direction, partFor } from './creatures.js'
 import { rig, interior } from './assembly.js'
 import { clamp, poseFrame } from './pattern.js'
-import { wordFor, labels, tag, sample, states } from './motion.js'
+import { wordFor, labels, tag, sample, states, defaultBehaviour, behaviours } from './motion.js'
 import { atTime, fraction, timesOf, insertKey, deleteKeys } from './keyframes.js'
 import { Timeline } from './timeline.js'
 import { escapeText as esc } from './controls.js'
@@ -316,6 +316,7 @@ export class Animator {
       ${
         t.word === 'creature'
           ? `<div class="between">${field('speed', 'Speed', 0, 10, 0.1)}${field('jump', 'Jump', 0, 12, 0.1)}</div>
+        <label>Behaviour <select class="propsSelect" data-behaviour>${behaviours.map((mode, i) => option(mode, ['Wander', 'Wander + chase', 'Off'][i], mode === defaultBehaviour(t, this.e.d))).join('')}</select></label>
         <label><input type="checkbox" data-ik ${t.ik ? 'checked' : ''}> Walking ground IK</label>`
           : ''
       }
@@ -376,6 +377,8 @@ export class Animator {
         }
       get('[data-remove]').onclick = () => e.commit({ ...e.d, labels: e.d.labels.filter((_, j) => j !== i) })
       get('[data-piece]').onchange = (ev) => update({ piece: +ev.target.value, anchor: undefined })
+      if (get('[data-behaviour]'))
+        get('[data-behaviour]').onchange = (ev) => update({ behaviour: ev.target.value })
       if (get('[data-ik]')) get('[data-ik]').onchange = (ev) => update({ ik: ev.target.checked })
       if (get('[data-ammo]'))
         get('[data-ammo]').onchange = (ev) => {

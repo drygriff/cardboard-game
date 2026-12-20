@@ -24,6 +24,7 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `pattern.js` | Validate the design, split polygons at creases, triangulate, derive adjacency, propagate fold transforms and apply glue. |
 | `assembly.js` | Group rigid panels into bodies. Create revolute joint descriptions at the midpoint of each allowed arc. Reassociate islands after cuts. |
 | `shapes.js`, `strip-tool.js` | Regular polygon construction, edge picking, unfolded strips, 3D fit and merging saved designs. |
+| `selection.js`, `grid.js` | Cut selection, sheet-space movement, clipboard, grid cells and snapping. |
 | `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging and placement. |
 | `catalog.js`, `library.js`, `thumbnail.js`, `files.js` | Browser persistence, import validation, built-ins, folded previews and JSON downloads. |
 | `detection.js`, `replay.js` | Capture and reproduce automatic detection independently of the player's library. |
@@ -32,6 +33,7 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `vocabulary.js`, `describe.js`, `describe-ui.js` | Expand words to behaviour, apply a single undoable edit, preview and correct the answer. |
 | `features.js`, `silhouette.js`, `anatomy.js` | Infer geometry, body parts and joint roles. Generate editable motion and suggest optional creases. |
 | `motion.js`, `creatures.js` | Label vocabulary and validation, migration of speed-based saves, motor targets, locomotion, grip and ground correction. |
+| `steering.js`, `recovery.js` | Host-side wander, thrown-object tracking, guidance, corrected contacts and clear-pose search. |
 | `world.js` | Host-owned Rapier table, ownership, action validation, undo, projectile spawning and snapshot construction. |
 | `main.js`, `net.js`, `pilot.js`, `view.js` | UI actions and room protocol, client input, camera and rendering. |
 
@@ -48,6 +50,7 @@ Version 1 designs are plain serializable objects. `cardboard.designs` stores a v
 - A clip contains a name, trigger state, duration in seconds, loop flag and 1–48 frames. Frame entries are signed angle targets in fold order. Optional `times` are strictly increasing normalized positions from 0 to 1, one per frame. Keyed tracks interpolate across null cells. A fully empty track defers to an underlying clip or the starting pose. Older clips without times use uniform spacing and their original null behaviour. The optional `ease` field accepts linear, smooth or hold. Use `filterFolds` when deleting or pruning creases. Clip indices must move with their folds. Use `poseFrame` only for an angle change with unchanged topology.
 - Default clips run on the shared object clock. Creature idle clips supply a baseline. A more specific state or a manually selected clip writes its own channels over the baseline. Later clips for the same state win on overlapping channels. State changes blend over 180 ms. The physics solver applies the targets within hinge limits. Walking also checks the lowest surface of every connected body against the mat. Optional IK adjusts terminal chains near contact.
 - Labels bind to a piece and optionally a panel via an interior point. XYZ offsets are relative to a rigid body's starting centre in table units. Yaw and pitch are degrees. A launcher embeds one validated design snapshot. A payload cannot contain a launcher. The first label of each kind controls the combined design.
+- A stroke with `erase: true` restores the aligned kraft pattern. The visible-colour canvas uses destination-out instead. Strokes can have a `pieces` mask, like crease scopes. Remap these indices on recuts and copies. Moving a subset splits shared strokes and duplicates the channels of shared creases. Use the pre-move compiled hinges for ownership. Glue poses map source sheet coordinates to target coordinates, so translate each side independently.
 - `combine` clones the inserted design, translates and scales its cutting pattern and ink, transforms layout and glue frames, disambiguates group names, offsets indices and pads channels. Imported copies have no link to the library. Combined designs share one thickness and global scale.
 
 ### Library and compatibility
@@ -79,7 +82,11 @@ Keep the transport mounted while changing clip fields. A blur that replaces Play
 
 The host advances physics at 60 Hz. A guest sends intent. The host validates it in `Table.act`, owns one hand per player and permits one pilot per creature. Grabbing an occupied creature temporarily suspends locomotion. Ragdoll suspends upright control and powered joints. Releasing a hand, leaving a creature, disconnecting, deleting and replacing objects must all clear the relevant references. Local camera mode and editor drafts stay private.
 
-The PeerJS prefix versions the room protocol. Snapshot rows contain the item id, root pose and pin flag, holder, additional body poses, running flag, pilot, clip index, ragdoll flag, carried id, state and heading. Designs travel once on creation or join. Keep `Table.frame`, guest validation in `main.js`, and `View.update` in agreement. Bump the prefix for incompatible changes and refresh every participant.
+Keep steering on the host. The saved Creature label can supply `behaviour` (wander, chase or off). The table can override it per instance. The guide owns a temporary target. An inhabited creature uses pilot input. Throw events are short-lived and refer to the released body. Set behaviour to off before measuring an idle pose in a test.
+
+After the solver and upright correction, query the corrected body shapes against nearby colliders. Exclude the mat and the creature's own connected chain. Resolve penetration by translating the whole chain. Sustained deep overlap triggers the same recovery as Unstick. Search with the rotated rest pose and check every other body, including loose scraps, before resetting velocities. Rapier's quaternion and translation objects must be copied into Three.js types or passed as numeric components to matrix methods.
+
+The PeerJS prefix versions the room protocol. Snapshot rows contain the item id, root pose and pin flag, holder, additional body poses, running flag, pilot, clip index, ragdoll flag, carried id, state, heading, behaviour and guide owner. Designs travel once on creation or join. Keep `Table.frame`, guest validation in `main.js`, and `View.update` in agreement. Bump the prefix for incompatible changes and refresh every participant.
 
 ## Things worth testing by hand
 

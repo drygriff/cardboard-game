@@ -1,3 +1,4 @@
+import clip from 'polygon-clipping'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { compile, inside, pack } from './pattern.js'
 
@@ -118,9 +119,9 @@ export function attach(d, source, target) {
 }
 export function recut(d, paper, model) {
   const next = { ...d, paper }
-  if (!d.layout && !d.labels && !d.folds.some((f) => f.pieces)) return next
+  if (!d.layout && !d.labels && !d.ink.some((s) => s.pieces) && !d.folds.some((f) => f.pieces)) return next
   // Boolean operations may reorder islands. Reassociate by material overlap.
-  const plain = compile({ ...next, layout: undefined, folds: [], labels: [], clips: [] })
+  const plain = compile({ ...next, ink: [], layout: undefined, folds: [], labels: [], clips: [] })
   const origins = plain.pieces.map((piece) => {
     if (!piece.panels.length) return -1
     const sample = interior(piece.panels[0])
@@ -129,10 +130,25 @@ export function recut(d, paper, model) {
         inside(poly, sample) || model.pieces[i].panels.some((p) => inside(piece.panels[0].poly, interior(p))),
     )
   })
+  // An Add operation can join two islands. Both contribute scoped ink
+  // and creases even though only one layout can own the resulting piece.
+  const sources = paper.map((poly, j) =>
+    d.paper.flatMap((old, i) => (i === origins[j] || clip.intersection(old, poly).length ? [i] : [])),
+  )
+  return remapPieces(d, paper, model, origins, sources)
+}
+export function remapPieces(d, paper, model, origins, sources = origins.map((i) => [i])) {
+  const remap = (ids) => sources.flatMap((old, j) => (old.some((i) => ids.includes(i)) ? [j] : []))
+  const next = { ...d, paper }
+  next.ink = d.ink.flatMap((s) => {
+    if (!s.pieces) return [s]
+    const pieces = remap(s.pieces)
+    return pieces.length ? [{ ...s, pieces }] : []
+  })
   if (d.labels)
     next.labels = d.labels.flatMap((t) => {
       const anchored = t.anchor ? paper.findIndex((p) => inside(p, t.anchor)) : -1
-      const piece = anchored >= 0 ? anchored : origins.indexOf(t.piece)
+      const piece = anchored >= 0 ? anchored : sources.findIndex((old) => old.includes(t.piece))
       const parts =
         t.parts &&
         Object.fromEntries(
@@ -143,9 +159,7 @@ export function recut(d, paper, model) {
         )
       return piece < 0 ? [] : [{ ...t, piece, parts }]
     })
-  next.folds = d.folds.map((f) =>
-    f.pieces ? { ...f, pieces: origins.flatMap((i, j) => (f.pieces.includes(i) ? [j] : [])) } : f,
-  )
+  next.folds = d.folds.map((f) => (f.pieces ? { ...f, pieces: remap(f.pieces) } : f))
   if (!d.layout) return next
   next.layout = origins.map((i, j) => {
     if (i < 0 || !d.layout[i]) return null

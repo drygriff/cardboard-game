@@ -174,7 +174,9 @@ function tallActor(links) {
       d.folds.push({ a: [x - 20, y], b: [x + 20, y], angle: 0 })
     }
   }
-  return describe(d, 'person')
+  const actor = describe(d, 'person')
+  tag(actor, 'creature').behaviour = 'off'
+  return actor
 }
 test('weight-bearing joints support the torso at rest, after stopping and on ragdoll recovery', () => {
   const table = new Table()
@@ -319,6 +321,7 @@ test('landing and rapidly changing leg length do not launch an idle creature', (
       },
     ]
     for (const d of [walker(), actor]) {
+      tag(d, 'creature').behaviour = 'off'
       table.reset(true)
       const id = table.add(d, 0, 0)
       const item = table.items.get(id)
@@ -347,6 +350,7 @@ test('jumping and throwing a supported creature both release its stance until la
   try {
     table.reset(true)
     const id = table.add(walker(), 0, 0)
+    table.act('a', { id, type: 'behaviour', mode: 'off' })
     const item = table.items.get(id)
     const part = item.creature.root
     const act = (type, extra = {}) => table.act('a', { id, part, type, ...extra })

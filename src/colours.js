@@ -1,4 +1,4 @@
-import { canvas, drawInk, atlas } from './material.js'
+import { canvas, drawInk, inkPath, atlas } from './material.js'
 import { inside } from './pattern.js'
 import { $, icon, toast } from './icons.js'
 
@@ -121,9 +121,9 @@ export class Colours {
         path.closePath()
       }
     c.clip(path, 'evenodd')
-    for (const s of d.ink) drawInk(c, s)
+    for (const s of d.ink) drawInk(c, s, d.paper, true)
     c.restore()
-    const all = [...new Set(d.ink.map((s) => s.c.toLowerCase()))]
+    const all = [...new Set(d.ink.filter((s) => !s.erase).map((s) => s.c.toLowerCase()))]
     const keys = new Set(all.map((col) => parseInt(col.slice(1), 16)))
     const seen = new Set()
     if (keys.size) {
@@ -145,6 +145,7 @@ export class Colours {
   }
   choose(col) {
     this.session.add(col)
+    if (this.editor.brush === 'eraser') this.editor.brush = 'pen'
     this.editor.ink = col
     this.picking = false
     this.editor.options()
@@ -156,8 +157,10 @@ export class Colours {
     const ctx = canvas(1, 1)
     for (let i = d.ink.length - 1; i >= 0; i--) {
       const s = d.ink[i]
-      drawInk(ctx, s)
-      if (s.w ? ctx.isPointInStroke(...p) : ctx.isPointInPath(...p)) return this.choose(s.c.toLowerCase())
+      if (s.pieces && !s.pieces.some((i) => inside(d.paper[i], p))) continue
+      inkPath(ctx, s)
+      if (s.w ? ctx.isPointInStroke(...p) : ctx.isPointInPath(...p))
+        return this.choose(s.erase ? '#d49c60' : s.c.toLowerCase())
     }
     this.choose('#d49c60')
   }

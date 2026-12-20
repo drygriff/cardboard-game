@@ -1,6 +1,7 @@
 import clip from 'polygon-clipping'
 import { Matrix4, Vector3 } from 'three'
 import { axis, clamp, compile, dist, inside, pack, unpack } from './pattern.js'
+import { gridOffset } from './grid.js'
 import { attach, interior } from './assembly.js'
 
 export function regular([x, y], [u, v], sides) {
@@ -145,7 +146,7 @@ function limits(d) {
   const pts = [...d.paper.flat(2), ...d.ink.flatMap((s) => s.p), ...d.folds.flatMap((f) => [f.a, f.b])]
   return [0, 1].map((i) => [Math.min(...pts.map((p) => p[i])), Math.max(...pts.map((p) => p[i]))])
 }
-export function combine(d, saved) {
+export function combine(d, saved, gridKind = null) {
   const add = structuredClone(saved),
     model = compile(add)
   const n = d.paper.length,
@@ -160,6 +161,7 @@ export function combine(d, saved) {
     dy = y2 + 45 - c * k
     dx = (x1 + x2 - (a + b) * k) / 2
   }
+  if (gridKind) [dx, dy] = gridOffset(gridKind, dx, dy)
   const move = ([x, y]) => [x * k + dx, y * k + dy]
   const shift = new Matrix4().makeTranslation(dx, 0, dy)
   const turn = new Matrix4().makeRotationX(((Number(add.stand) - Number(d.stand)) * Math.PI) / 2)
@@ -208,7 +210,15 @@ export function combine(d, saved) {
     folds,
     paper: [...d.paper, ...add.paper.map((poly) => poly.map((r) => r.map(move)))],
     layout: [...layouts(d), ...layout],
-    ink: [...d.ink, ...add.ink.map((s) => ({ ...s, p: s.p.map(move), w: Math.min(s.w * k, 120) }))],
+    ink: [
+      ...d.ink.map((s) => ({ ...s, pieces: s.pieces ?? indices(d) })),
+      ...add.ink.map((s) => ({
+        ...s,
+        pieces: (s.pieces ?? indices(add)).map((i) => i + n),
+        p: s.p.map(move),
+        w: Math.min(s.w * k, 120),
+      })),
+    ],
     labels: [
       ...(d.labels ?? []),
       ...(add.labels ?? []).map((t) => ({

@@ -24,6 +24,7 @@ export class Pilot {
     for (const [id, key] of Object.entries({
       cameraMode: 'v',
       limp: 'r',
+      rescue: 'u',
       jump: ' ',
       dismount: 'escape',
       pickup: 'g',
@@ -36,6 +37,7 @@ export class Pilot {
     const { id, carrying } = this.item
     if (key === 'escape' || key === 'i') this.send({ type: 'exit' })
     if (key === 'v') this.first = !this.first
+    if (key === 'u') this.send({ id, type: 'unstick' })
     if (key === 'r') this.send({ id, type: 'ragdoll' })
     if (key === ' ') this.drive(true)
     if (key === 'g') this.send({ id, type: 'pickup' })

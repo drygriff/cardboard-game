@@ -148,7 +148,12 @@ export function validate(d) {
   let strokes = 0
   for (const s of d.ink) {
     check(
-      Array.isArray(s.p) &&
+      (s.erase == null || typeof s.erase === 'boolean') &&
+        (s.pieces == null ||
+          (Array.isArray(s.pieces) &&
+            s.pieces.length <= 24 &&
+            s.pieces.every((i) => Number.isInteger(i) && i >= 0 && i < d.paper.length))) &&
+        Array.isArray(s.p) &&
         s.p.length > 0 &&
         s.p.every(point) &&
         typeof s.c === 'string' &&

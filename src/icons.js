@@ -78,6 +78,7 @@ const shapes = {
   loop: Repeat2,
   key: Diamond,
   addKey: DiamondPlus,
+  select: MousePointerSquareDashed,
   multi: MousePointerSquareDashed,
   eye: Eye,
   rewind: ChevronsLeft,
