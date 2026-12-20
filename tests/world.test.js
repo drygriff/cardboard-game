@@ -1,0 +1,46 @@
+import { init, Table } from '../src/world.js'
+import { sheet, cut, rect } from '../src/pattern.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+await init()
+test('starter scene stays upright under gravity', () => {
+  const table = new Table()
+  for (let i = 0; i < 600; i++) table.step()
+  for (const [id, x, y] of table.frame().slice(0, 3)) assert.ok(y > 1, 'object ' + id + ' fell')
+  table.dispose()
+})
+test('ownership, release, constraints and failed updates', () => {
+  const table = new Table()
+  table.act('a', { type: 'grab', id: 1 })
+  assert.throws(() => table.act('b', { type: 'delete', id: 1 }))
+  table.act('a', { type: 'move', id: 1, p: [0, 5, 0] })
+  for (let i = 0; i < 90; i++) table.step()
+  assert.ok(table.frame()[0][2] > 4)
+  table.release('a')
+  table.act('b', { type: 'pin', id: 1 })
+  for (let i = 0; i < 90; i++) table.step()
+  assert.ok(table.frame()[0][2] > 4)
+  assert.throws(() => table.act('b', { type: 'place', id: 1, d: {}, at: [0, 0] }))
+  assert.equal(table.items.size, 6)
+  table.act('b', { type: 'pin', id: 1 })
+  for (let i = 0; i < 180; i++) table.step()
+  assert.ok(table.frame()[0][2] < 2)
+  table.dispose()
+})
+test('a loose piece falls through a real opening in a pinned sheet', () => {
+  const t = new Table()
+  t.reset(true)
+  const frame = sheet(),
+    tile = sheet()
+  frame.paper = cut(frame.paper, rect(360, 230, 280, 300))
+  tile.paper = cut(tile.paper, rect(450, 330, 100, 100), 'keep')
+  const id = t.add(frame, 0, 0)
+  t.act('a', { type: 'pin', id })
+  t.add(tile, 0, 0)
+  t.add(tile, 1.6, 0)
+  for (let i = 0; i < 300; i++) t.step()
+  const [base, through, onTop] = t.frame()
+  assert.ok(through[2] < 0.1)
+  assert.ok(onTop[2] > base[2])
+  t.dispose()
+})

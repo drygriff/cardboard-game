@@ -1,0 +1,607 @@
+import { View } from './view.js'
+import { Table, init, coords, limit } from './world.js'
+import { Room, valid } from './net.js'
+import { $, icons, icon, toast } from './icons.js'
+import { Editor } from './editor.js'
+import { clamp } from './pattern.js'
+
+const canvas = $('#world'),
+  dialog = $('dialog'),
+  selection = $('#selection')
+icons(document)
+let table,
+  view,
+  editor,
+  room,
+  guest = false
+let requested,
+  selected,
+  hover,
+  drag,
+  tool = 'grab',
+  revision = -1,
+  waiting = false
+const touches = new Map()
+let pinch,
+  muted = false,
+  audio
+function sound(n = 350) {
+  if (muted || !window.AudioContext) return
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+    const osc = audio.createOscillator(),
+      gain = audio.createGain(),
+      t = audio.currentTime
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(n, t)
+    osc.frequency.exponentialRampToValueAtTime(n * 0.48, t + 0.105)
+    gain.gain.setValueAtTime(0.063, t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+    osc.connect(gain).connect(audio.destination)
+    osc.start()
+    osc.stop(t + 0.15)
+  } catch {}
+}
+function select(id) {
+  selected = id
+  const item = view.entries.get(id)
+  selection.hidden = !item
+  if (!item) return
+  $('#selection b').textContent = (item.pin ? 'Pinned · ' : '') + item.d.name
+}
+function setTool(t) {
+  tool = t
+  for (const b of document.querySelectorAll('[data-tool]')) {
+    b.classList.toggle('picked', b.dataset.tool === t)
+    b.setAttribute('aria-pressed', b.dataset.tool === t)
+  }
+  if (tool !== 'grab') select()
+  $('#tips').innerHTML = {
+    grab: 'Drag to grab <em>•</em> Right drag to orbit <em>•</em> Scroll to zoom',
+    pin: 'Click an object to pin or unpin it',
+    copy: 'Click an object to duplicate it',
+    edit: 'Click an object to open its pattern',
+    delete: 'Click an object to remove it',
+  }[tool]
+}
+function message(title, html) {
+  release()
+  dialog.innerHTML =
+    '<div class="between"><h2>' +
+    title +
+    '</h2><button class="plain" id="dismiss" aria-label="Close">' +
+    icon('close') +
+    '</button></div>' +
+    html
+  $('#dismiss').onclick = () => dialog.close()
+  if (!dialog.open) dialog.showModal()
+}
+function loaded(id) {
+  if (view.entries.has(id)) select(id)
+  else if (guest) requested = id
+  if (waiting) editor.close(true)
+  waiting = false
+  $('#place').disabled = false
+  setTool('grab')
+  sound(645)
+}
+function report(msg) {
+  waiting = false
+  $('#place').disabled = false
+  toast(msg)
+}
+function send(action) {
+  if (guest) {
+    room.input(action)
+    return
+  }
+  try {
+    const id = table.act('host', action)
+    if (id) {
+      syncTable()
+      loaded(id)
+    }
+  } catch (e) {
+    report(e.message)
+  }
+}
+function act(type, id = selected) {
+  const o = view.entries.get(id)
+  if (!o) return
+  if (type === 'close') {
+    select()
+    return
+  }
+  if (type === 'edit') {
+    release()
+    editor.show(o)
+    return
+  }
+  if (type === 'turn' || type === 'tilt') {
+    if (o.pin) {
+      toast('Unpin the object to rotate it.')
+      return
+    }
+    send({ type: 'turn', id, axis: type === 'turn' ? [0, 0.3927, 0] : [0.3927, 0, 0] })
+  } else send({ type, id })
+  if (type === 'delete') select()
+  if (!guest) syncTable()
+  sound(type === 'delete' ? 198 : 460)
+}
+function syncTable() {
+  if (revision !== table.revision) {
+    view.catalog(table.items.values())
+    revision = table.revision
+  }
+  view.update(table.frame())
+}
+function release() {
+  if (drag?.moving && drag.id) send({ type: 'release' })
+  drag = null
+  canvas.style.cursor = ''
+}
+function down(e) {
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, [e.clientX, e.clientY])
+    if (touches.size === 2) {
+      release()
+      pinch = fingers()
+      return
+    }
+  }
+  if (drag || touches.size > 1) return
+  const x = e.clientX,
+    y = e.clientY,
+    id = view.hit(x, y)
+  if (e.button === 0 && tool !== 'grab' && id) {
+    act(tool, id)
+    return
+  }
+  canvas.setPointerCapture(e.pointerId)
+  if (e.button === 0 && id && !e.shiftKey) {
+    const o = view.entries.get(id)
+    select(id)
+    if (o.pin) {
+      toast('Pinned. Use Pin to release it.')
+      return
+    }
+    const y0 = o.mesh.position.y
+    drag = {
+      id,
+      x,
+      y,
+      h: y0,
+      base: y0,
+      offset: o.mesh.position.clone().sub(view.point(x, y, y0)),
+      pointer: e.pointerId,
+    }
+  } else {
+    if (!e.button) select()
+    drag = { x, y, pan: e.button === 1 || e.shiftKey, point: view.point(x, y), pointer: e.pointerId }
+  }
+}
+function fingers() {
+  const [[x, y], [u, v]] = touches.values()
+  return [(x + u) / 2, (y + v) / 2, Math.hypot(u - x, v - y) || 1]
+}
+function pan(delta) {
+  view.center.add(delta)
+  view.center.x = clamp(view.center.x, -9, 9)
+  view.center.z = clamp(view.center.z, -9, 9)
+  view.orbit()
+}
+function target(x, y) {
+  if (!drag?.moving || !drag.id) return
+  const p = view.point(x, y, drag.base).add(drag.offset)
+  p.y = drag.h
+  const m = { type: 'move', id: drag.id, p: p.toArray() }
+  if (!guest || performance.now() - (drag.last || 0) > 24) {
+    send(m)
+    drag.last = performance.now()
+    drag.pending = null
+  } else drag.pending = m
+}
+function move(e) {
+  const x = e.clientX,
+    y = e.clientY
+  if (touches.has(e.pointerId)) {
+    touches.set(e.pointerId, [x, y])
+    if (touches.size === 2 && pinch) {
+      const f = fingers()
+      pan(view.point(...pinch.slice(0, 2)).sub(view.point(...f.slice(0, 2))))
+      view.orbit(0, 0, pinch[2] / f[2])
+      pinch = f
+      return
+    }
+  }
+  if (!drag) {
+    hover = view.hit(x, y)
+    canvas.style.cursor = hover ? (tool === 'grab' ? 'grab' : 'pointer') : 'default'
+    return
+  }
+  if (drag.pointer !== e.pointerId) return
+  const dx = x - drag.x,
+    dy = y - drag.y
+  if (!drag.moving && Math.hypot(dx, dy) < 4) return
+  if (!drag.moving) {
+    drag.moving = true
+    if (drag.id) {
+      send({ type: 'grab', id: drag.id })
+      drag.h += 0.65
+      sound(355)
+    }
+  }
+  canvas.style.cursor = 'grabbing'
+  if (drag.id) target(x, y)
+  else if (drag.pan) pan(drag.point.clone().sub(view.point(x, y)))
+  else view.orbit(dx, dy)
+  drag.x = x
+  drag.y = y
+}
+function up(e) {
+  touches.delete(e.pointerId)
+  pinch = null
+  if (drag?.pointer !== e.pointerId) return
+  if (drag.pending) send(drag.pending)
+  if (drag.id && drag.moving) sound(224)
+  release()
+}
+function bind() {
+  dialog.oncancel = () => {
+    if (room && !room.ready) leave('Connection cancelled.')
+  }
+  canvas.onpointerdown = down
+  canvas.onpointermove = move
+  canvas.onpointerup = canvas.onpointercancel = up
+  canvas.oncontextmenu = (e) => e.preventDefault()
+  canvas.ondblclick = (e) => {
+    const id = view.hit(e.clientX, e.clientY)
+    if (id && tool === 'grab') act('edit', id)
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault()
+    if (drag?.id && drag.moving) {
+      drag.h = clamp(drag.h - e.deltaY * 0.004, 0.06, 9)
+      target(drag.x, drag.y)
+    } else view.orbit(0, 0, Math.exp(e.deltaY * 0.001))
+  }
+  window.addEventListener('blur', () => {
+    touches.clear()
+    release()
+  })
+  window.addEventListener('resize', () => view.resize())
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.tool) setTool(b.dataset.tool)
+    if (b.dataset.act) act(b.dataset.act)
+    if (b.id !== 'sound') sound(480)
+  })
+  document.addEventListener('keydown', (e) => {
+    if (dialog.open) return
+    if (editor.open) {
+      editor.key(e)
+      return
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return
+    const key = e.key.toLowerCase()
+    if (key === 'escape') {
+      release()
+      setTool('grab')
+      select()
+    }
+    if ('12345'.includes(key)) setTool(['grab', 'pin', 'copy', 'edit', 'delete'][+key - 1])
+    if (key === 'c') $('#create').click()
+    if (key === 'h') view.home()
+    if (key === '?') help()
+    if (key === 'e') act('edit')
+    if (key === 'delete' || key === 'backspace') act('delete')
+    if (key === 'r') act('turn')
+    if (key === 't') act('tilt')
+    if (key === 'f') act('pin')
+  })
+  $('#create').onclick = () => {
+    release()
+    editor.show()
+  }
+  $('#home').onclick = () => view.home()
+  $('#help').onclick = help
+  $('#settings').onclick = settings
+  $('#multi').onclick = () => lobby()
+  $('#sound').onclick = () => {
+    muted = !muted
+    $('#sound').innerHTML = icon(muted ? 'mute' : 'sound')
+    $('#sound').title = muted ? 'Enable sounds' : 'Mute sounds'
+    $('#sound').setAttribute('aria-label', $('#sound').title)
+    sound(755)
+  }
+}
+function help() {
+  message(
+    'Playing with cardboard',
+    `<p>Drag a piece to lift it. Flick and release to throw. Scroll while holding it to change height.</p>
+ <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag to pan. On touchscreens, pinch and slide with two fingers.</p>
+ <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. Draw a crease, then open Fold to set the angle.</p>
+ <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>R / T</dt><dd>Rotate / tip</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
+  )
+}
+function settings() {
+  message(
+    'Table settings',
+    `<p id="count">${view.entries.size} / ${limit} objects</p>
+ <button id="focus">Reset camera</button>` +
+      (guest
+        ? '<p>The host controls the table.</p>'
+        : '<button id="reset">Restore starter scene</button><button id="empty">Clear table</button>') +
+      '<p>Tables last for this session. Save a pattern in the editor to keep it in this browser.</p>',
+  )
+  $('#focus').onclick = () => {
+    view.home()
+    dialog.close()
+  }
+  if (!guest)
+    for (const id of ['empty', 'reset'])
+      $('#' + id).onclick = () => {
+        message(
+          id === 'reset' ? 'Restore starter scene?' : 'Clear table?',
+          `<p>This will remove all objects on the table for everyone. Saved designs will stay in your library.</p><button class="primary" id="confirm">Continue</button>`,
+        )
+        $('#confirm').onclick = () => {
+          table.reset(id === 'empty')
+          view.home()
+          select()
+          dialog.close()
+        }
+      }
+}
+let profile = 'Maker',
+  players = [],
+  remote = new Map()
+function roster() {
+  const active = !!room?.ready
+  $('#multi span').textContent = active ? room.code : 'Multiplayer'
+  $('#people').hidden = !active
+  if (active) $('#people').textContent = players.length + '/4  ·  ' + players.join('  ·  ')
+}
+function leave(reason) {
+  release()
+  for (const id of table.hands.keys()) table.release(id)
+  requested = null
+  room?.close()
+  room = null
+  guest = false
+  players = []
+  remote.clear()
+  view.catalog([])
+  revision = -1
+  syncTable()
+  if (editor.open) {
+    editor.id = null
+    editor.refresh()
+  }
+  select()
+  roster()
+  report(reason || 'Back in solo play.')
+  dialog.close()
+  if (location.hash) history.replaceState(null, '', location.href.split('#')[0])
+}
+function lobby(code = '') {
+  if (room?.ready) {
+    message(
+      guest ? 'Shared table' : 'Your table',
+      `<p>Invite friends with this room code.</p><strong id="code">${room.code}</strong>
+ <button class="primary" id="invite">${icon('copy')} Copy invite link</button>
+ <p id="members"></p><p>${guest ? 'Leaving returns you to your solo table.' : 'Keep this tab active. Ending the room disconnects everyone and keeps the table in solo play.'}</p>
+ <button id="leave">${guest ? 'Leave room' : 'End room'}</button>`,
+    )
+    $('#members').textContent = players.join(' · ')
+    $('#leave').onclick = () => leave()
+    $('#invite').onclick = async () => {
+      const base =
+        location.protocol === 'file:'
+          ? 'https://drygriff.github.io/cardboard-game/'
+          : location.href.split('#')[0]
+      try {
+        await navigator.clipboard.writeText(base + '#join=' + room.code)
+        $('#invite').textContent = 'Link copied!'
+      } catch {
+        $('#invite').textContent = 'Share the code above'
+      }
+    }
+    return
+  }
+  if (room) {
+    message('Connecting…', '<button id="cancel">Cancel</button>')
+    $('#dismiss').onclick = $('#cancel').onclick = () => leave('Connection cancelled.')
+    return
+  }
+  message(
+    'Multiplayer',
+    `<p>Up to four players can build together. Anyone in the room can edit or delete objects. Share the code with friends you trust.</p>
+ <label>Your name <input maxlength="16" id="name"></label>
+ <button id="host" class="primary">${icon('users')} Host this table</button>
+ <div class="row"><input id="joinCode" placeholder="Room code" maxlength="6" aria-label="Room code" autocomplete="off"><button id="join">Join</button></div><p id="status">Solo play continues when you close this window.</p>`,
+  )
+  $('#name').value = profile
+  $('#joinCode').value = code
+  $('#joinCode').onkeydown = (e) => {
+    if (e.key === 'Enter') $('#join').click()
+  }
+  $('#join').onclick = () => {
+    const s = $('#joinCode').value.trim().toUpperCase()
+    if (valid(s)) connect(s)
+    else $('#status').textContent = 'Enter a six-character room code.'
+  }
+  $('#host').onclick = () => connect()
+  if (code) $('#join').focus()
+}
+const clean = (s) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, 16) : 'Maker')
+function connect(code) {
+  profile = clean($('#name').value)
+  players = [profile]
+  const names = new Map(),
+    lastBuild = new Map()
+  room = new Room(code, profile, {
+    host() {
+      roster()
+      lobby()
+    },
+    join() {
+      release()
+      guest = true
+      dialog.close()
+      view.catalog([])
+      view.home()
+      select()
+      revision = -1
+      if (editor.open) {
+        editor.id = null
+        editor.refresh()
+      }
+      toast('Connected to the shared table.')
+    },
+    add(id, name) {
+      names.set(id, clean(name))
+      players = [profile, ...names.values()]
+      roster()
+      if ($('#members')) $('#members').textContent = players.join(' · ')
+      toast(clean(name) + ' joined the table.')
+    },
+    leave(id) {
+      table.release(id)
+      names.delete(id)
+      lastBuild.delete(id)
+      players = [profile, ...names.values()]
+      roster()
+      if ($('#members')) $('#members').textContent = players.join(' · ')
+      toast('A player left the table.')
+    },
+    input(id, m) {
+      try {
+        if (m?.type === 'place' || m?.type === 'copy') {
+          const now = performance.now()
+          if (now - (lastBuild.get(id) || -1000) < 400)
+            throw Error('Wait a moment before adding another object.')
+          lastBuild.set(id, now)
+          if (m.type === 'place' && JSON.stringify(m).length > 135000)
+            throw Error('Design too large. Simplify the pattern.')
+        }
+        const added = table.act(id, m)
+        if (added) room.reply(id, { accepted: added })
+      } catch (e) {
+        room.reply(id, { error: e.message.slice(0, 120) })
+      }
+    },
+    sync(m) {
+      if (typeof m.error === 'string') {
+        report(m.error.slice(0, 120))
+        return
+      }
+      if (Number.isSafeInteger(m.accepted)) {
+        loaded(m.accepted)
+        return
+      }
+      if (
+        !Array.isArray(m.frame) ||
+        m.frame.length > limit ||
+        !Array.isArray(m.added) ||
+        m.added.length > limit ||
+        !Array.isArray(m.players) ||
+        m.players.length > 4
+      )
+        throw Error()
+      const keep = new Set()
+      for (const row of m.frame) {
+        if (
+          !Array.isArray(row) ||
+          row.length !== 10 ||
+          !Number.isSafeInteger(row[0]) ||
+          !coords(row.slice(1, 8), 7)
+        )
+          throw Error()
+        keep.add(row[0])
+      }
+      let changed = false
+      for (const id of remote.keys())
+        if (!keep.has(id)) {
+          remote.delete(id)
+          changed = true
+        }
+      for (const o of m.added) {
+        if (!keep.has(o.id) || remote.has(o.id)) throw Error()
+        remote.set(o.id, { id: o.id, d: o.d })
+        changed = true
+      }
+      if (changed) view.catalog(remote.values())
+      view.update(m.frame, true)
+      if (requested && keep.has(requested)) {
+        select(requested)
+        requested = null
+      }
+      if (players.join() !== m.players.join() || $('#people').hidden) {
+        players = m.players.map(clean)
+        roster()
+        if ($('#members')) $('#members').textContent = players.join(' · ')
+      }
+    },
+    warn: toast,
+    fail: leave,
+  })
+  lobby()
+}
+function tick() {
+  if (guest) return
+  const now = performance.now()
+  const steps = Math.min(6, Math.floor((now - tick.last) * 0.06))
+  for (let n = 0; n < steps; n++) table.step()
+  tick.last = steps === 6 ? now : tick.last + (steps * 1000) / 60
+  if (room?.ready && room.peers.size && now - (tick.sent || 0) >= 48) {
+    room.send(table, players, table.frame())
+    tick.sent = now
+  }
+}
+function frame() {
+  if (!guest) syncTable()
+  if (!editor.open) view.draw(selected, hover)
+  if (selected) {
+    const entry = view.entries.get(selected)
+    if (!entry) select()
+    else if (selection.dataset.pin !== String(entry.pin)) {
+      selection.dataset.pin = String(entry.pin)
+      select(selected)
+    }
+  }
+  requestAnimationFrame(frame)
+}
+async function boot() {
+  await init()
+  table = new Table()
+  view = new View(canvas)
+  editor = new Editor(
+    (d, id) => {
+      if (waiting) return
+      if (guest && JSON.stringify(d).length > 134800) {
+        toast('Design too large. Simplify the pattern.')
+        return
+      }
+      waiting = true
+      $('#place').disabled = true
+      send({ type: 'place', d, id, at: [view.center.x, view.center.z + 0.65] })
+    },
+    () => {
+      view.dirty = true
+    },
+  )
+  bind()
+  tick.last = performance.now()
+  setInterval(tick, 1000 / 60)
+  frame()
+  $('#loading').hidden = true
+  const code = location.hash.slice(6).toUpperCase()
+  if (location.hash.startsWith('#join=') && valid(code)) lobby(code)
+}
+boot().catch((e) => {
+  console.error(e)
+  $('#loading').textContent = 'Could not start 3D graphics. Enable WebGL 2 and reload.'
+})

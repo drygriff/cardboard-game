@@ -1,0 +1,197 @@
+import * as T from 'three'
+export function canvas(w, h = w) {
+  const el = document.createElement('canvas')
+  el.width = w
+  el.height = h
+  return el.getContext('2d', { willReadFrequently: true })
+}
+export function texture(c, repeat = false) {
+  const tex = new T.CanvasTexture(c.canvas)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+  if (repeat) tex.wrapS = tex.wrapT = T.RepeatWrapping
+  return tex
+}
+let seed = 961
+const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+export function grain(c, amount) {
+  const img = c.getImageData(0, 0, c.canvas.width, c.canvas.height),
+    p = img.data
+  for (let i = 0; i < p.length; i += 4) {
+    const v = (rand() + rand() - 1) * amount
+    p[i] += v
+    p[i + 1] += v
+    p[i + 2] += v
+  }
+  c.putImageData(img, 0, 0)
+}
+let kraft
+export function paperCanvas() {
+  if (kraft) return kraft
+  const c = canvas(1024)
+  c.fillStyle = '#d49c60'
+  c.fillRect(0, 0, 1024, 1024)
+  for (let i = 0; i < 1024; i++) {
+    c.fillStyle = 'rgba(93,40,12,' + (0.017 + 0.017 * Math.cos(i * 0.236) + rand() * 0.035) + ')'
+    c.fillRect(i, 0, 1, 1024)
+  }
+  grain(c, 25)
+  for (let i = 0; i < 26000; i++) {
+    c.strokeStyle = rand() < 0.55 ? '#72390d36' : '#ffeec348'
+    c.lineWidth = 0.5 + rand() * 1.5
+    c.beginPath()
+    const x = rand() * 1024,
+      y = rand() * 1024
+    c.moveTo(x, y)
+    c.lineTo(x + rand() * 8 - 4, y + rand() * 6 - 3)
+    c.stroke()
+  }
+  kraft = c.canvas
+  return kraft
+}
+export function drawInk(c, s) {
+  c.fillStyle = c.strokeStyle = s.c
+  c.lineCap = c.lineJoin = 'round'
+  c.lineWidth = s.w || 1
+  c.beginPath()
+  for (const [x, y] of s.p) c.lineTo(x, y)
+  if (s.p.length === 1) c.lineTo(s.p[0][0] + 0.01, s.p[0][1])
+  if (s.w) c.stroke()
+  else c.fill()
+}
+function print(d) {
+  const c = canvas(1024)
+  c.drawImage(paperCanvas(), 0, 0)
+  c.globalAlpha = 0.96
+  for (const s of d.ink) drawInk(c, s)
+  c.globalAlpha = 1
+  // The fibers are visible through the marker.
+  c.globalCompositeOperation = 'overlay'
+  c.globalAlpha = 0.23
+  c.drawImage(paperCanvas(), 0, 0)
+  c.globalCompositeOperation = 'source-over'
+  c.globalAlpha = 1
+  for (const poly of d.paper)
+    for (const ring of poly) {
+      c.lineJoin = 'round'
+      c.beginPath()
+      for (const [x, y] of ring) c.lineTo(x, y)
+      c.closePath()
+      c.lineWidth = 7
+      c.strokeStyle = '#99572868'
+      c.stroke()
+      c.lineWidth = 4
+      c.strokeStyle = '#ffda9a'
+      c.stroke()
+    }
+  return texture(c)
+}
+let edge
+function flutes() {
+  if (edge) return edge
+  const c = canvas(256, 64)
+  c.fillStyle = '#804823'
+  c.fillRect(0, 0, 256, 64)
+  c.fillStyle = '#ffd596'
+  c.fillRect(0, 0, 256, 10)
+  c.fillRect(0, 54, 256, 10)
+  c.beginPath()
+  c.lineWidth = 7
+  c.strokeStyle = '#e6ab67'
+  for (let x = 0; x <= 256; x++) c.lineTo(x, 32 + 21 * Math.cos((x * Math.PI) / 32))
+  c.stroke()
+  grain(c, 23)
+  edge = new T.MeshStandardMaterial({ map: texture(c, true), roughness: 1, side: T.DoubleSide })
+  return edge
+}
+export function objectMesh(d, model, material) {
+  const faces = new T.BufferGeometry(),
+    pos = [],
+    uv = [],
+    sides = [],
+    edgeUV = []
+  for (const panel of model.panels) {
+    const { xyz, normal, tri, points, poly } = panel
+    const offset = normal.clone().multiplyScalar(model.thickness / 2)
+    const face = (i, dir) => xyz[i].clone().addScaledVector(offset, dir)
+    for (let i = 0; i < tri.length; i += 3)
+      for (const dir of [1, -1]) {
+        for (const k of dir > 0 ? [2, 1, 0] : [0, 1, 2]) {
+          const j = tri[i + k]
+          pos.push(...face(j, dir).toArray())
+          uv.push(points[j][0] / 1024, 1 - points[j][1] / 1024)
+        }
+      }
+    let start = 0,
+      along = 0
+    for (const ring of poly) {
+      const n = ring.length - 1
+      for (let i = 0; i < n; i++) {
+        const a = i + start,
+          b = start + ((i + 1) % n)
+        const t = along + xyz[a].distanceTo(xyz[b]) / (model.thickness * 4)
+        for (const [j, dir] of [
+          [a, -1],
+          [a, 1],
+          [b, 1],
+          [a, -1],
+          [b, 1],
+          [b, -1],
+        ]) {
+          sides.push(...face(j, dir).toArray())
+          edgeUV.push(j === a ? along : t, dir === 1 ? 1 : 0)
+        }
+        along = t
+      }
+      start += n
+    }
+  }
+  faces.setAttribute('position', new T.Float32BufferAttribute(pos.concat(sides), 3))
+  faces.setAttribute('uv', new T.Float32BufferAttribute(uv.concat(edgeUV), 2))
+  faces.addGroup(0, pos.length / 3, 0)
+  faces.addGroup(pos.length / 3, sides.length / 3, 1)
+  faces.computeVertexNormals()
+  const paper = material || new T.MeshStandardMaterial({ map: print(d), roughness: 1 })
+  const mesh = new T.Mesh(faces, [paper, flutes()])
+  mesh.castShadow = mesh.receiveShadow = true
+  return mesh
+}
+export function disposeMesh(mesh) {
+  mesh.geometry.dispose()
+  mesh.material[0].map.dispose()
+  mesh.material[0].dispose()
+}
+export function lights(scene, range = 10) {
+  const sun = new T.DirectionalLight(0xffecd0, 2.38)
+  sun.position.set(-7, 14, 6)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, {
+    near: 0.1,
+    far: 48,
+    left: -range,
+    right: range,
+    bottom: -range,
+    top: range,
+  })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00018
+  sun.shadow.normalBias = 0.012
+  sun.shadow.radius = 3
+  const fill = new T.HemisphereLight(0xfff9ed, 0xffe0c9, 1.81)
+  scene.add(sun, fill)
+}
+export function contact() {
+  const c = canvas(128)
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)
+  g.addColorStop(0, '#160d06a8')
+  g.addColorStop(0.58, '#140e074c')
+  g.addColorStop(1, '#160b0000')
+  c.fillStyle = g
+  c.fillRect(0, 0, 128, 128)
+  const plane = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.MeshBasicMaterial({ map: texture(c), transparent: true, depthWrite: false }),
+  )
+  plane.rotation.x = -Math.PI / 2
+  return plane
+}

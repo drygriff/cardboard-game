@@ -1,1 +1,64 @@
-# cardboard-game
+# Cardboard
+
+[Play Cardboard](https://drygriff.github.io/cardboard-game/)
+
+A 3D cardboard sandbox for one to four players. It opens on a solo worktable. All six starter pieces use editable patterns. Double-click the cottage to unfold it and see how the door, roof and cut windows work.
+
+## Make a piece
+
+1. Click **Create** or press **C**. Sketch a closed outline with Freehand or choose Polygon, Rectangle or Ellipse. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape.
+2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. The pattern grid has optional snapping. Hold Shift to constrain lines to 45° steps or make circles and squares.
+3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**.
+4. Open **Fold**. Drag the preview to orbit, then use a slider or type a signed angle in degrees. The selected crease glows yellow. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
+5. Set the size and optionally **Stand upright**. Click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
+
+Use the save icon to keep designs in this browser and the folder icon to reopen them. Save before closing an edit you want to keep. Tables are session-only. A new unfinished sheet stays available through Create until placed or the page is reloaded.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Left drag on a piece | Lift and move. Release while moving to throw |
+| Scroll while holding | Raise or lower |
+| Click, then R or T | Rotate or tip by 22.5° |
+| F, Delete | Toggle pin or remove selected piece |
+| 1–5 | Grab, Pin, Copy, Edit, Delete |
+| C, E | Create or edit selected piece |
+| Right drag or drag empty space | Orbit |
+| Shift + drag or middle drag | Pan |
+| Scroll, H | Zoom or reset camera |
+| Touch | Drag to grab or orbit. Pinch to zoom and slide two fingers to pan |
+| Ctrl/Cmd + Z, Shift + Ctrl/Cmd + Z | Undo or redo in the editor |
+| Enter, Esc | Finish a polygon, cancel a stroke or close the editor |
+
+The pencil, ruler, tape and small offcuts decorate the mat. Use Settings to clear the playable objects or bring back the starter scene.
+
+## Play with friends
+
+Open **Multiplayer → Host this table**. Share the code or copy an invite link. Friends can open the link or type the code under **Multiplayer → Join**. Hosting keeps your existing table. Guests return to their own solo table when they leave. Each player has a private editor. Only placed objects are shared, and the simulation continues during editing.
+
+The host runs physics. Keep that tab open and active. Anyone with the code can change or remove objects, so invite people you trust. PeerJS Cloud handles signaling for WebRTC. Connection success depends on both networks and the signaling service. There is no dedicated game server, guaranteed relay or host migration.
+
+## Build and run
+
+Use recent Node.js and npm. Chrome is needed for the browser checks.
+
+```sh
+npm ci
+npm start
+npm test
+npm run check
+npm run test:room
+```
+
+The [development server](http://127.0.0.1:4174/) rebuilds on refresh. The room test uses four isolated browser contexts and live signaling. Set `CARDBOARD_URL` to test another deployment.
+
+Run `npm run build` before committing. GitHub Pages serves the generated `index.html` from the root of `main`. Fonts, styles, scripts and Rapier WebAssembly are embedded, so the downloaded HTML can also run solo offline in a WebGL 2 browser. See [third-party licenses](LICENSES.txt).
+
+## Design notes
+
+- `src/pattern.js` compiles a versioned design with cut polygons, ink strokes, crease endpoints and signed angles. It derives panels, their adjacency graph and local hinge axes, propagates transforms from a base, and partitions each face into convex pieces. The renderer and simulation share this geometry.
+- `src/editor.js` and `src/preview.js` handle local edits and preview. `src/examples.js` builds the six starting pieces with the same design format.
+- `src/world.js` owns the 60 Hz Rapier simulation. Each design currently forms one rigid body, including disconnected scraps. Thin convex prisms preserve holes. The table supports 36 objects and 24 creases per design. Folds have no self-collision, and incompatible crease loops are rejected.
+- `src/net.js` and `src/main.js` route player actions to the host. Guests receive designs on creation or join, followed by compact pose updates. Editing replaces a body only if its original is still available.
+- A future joint system can use the panel graph to build separate bodies with constraints along crease axes. A future behavior layer can map validated actions to host-side physics operations. This build has no AI integration, API key fields, player avatars or powered joints.

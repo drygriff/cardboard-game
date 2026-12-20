@@ -1,0 +1,328 @@
+import clip from 'polygon-clipping'
+import earcut from 'earcut'
+import { Matrix4, Vector3, Box3 } from 'three'
+
+// Sheet coordinates run right and down. A positive fold lifts a flap toward the viewer.
+export const W = 1000,
+  H = 760
+export const rect = (x, y, w, h) => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+]
+export const oval = (x, y, w, h, n = 44) =>
+  Array.from({ length: n }, (_, i) => [
+    x + w * Math.cos((i * 2 * Math.PI) / n),
+    y + h * Math.sin((i * 2 * Math.PI) / n),
+  ])
+export const sheet = () => ({
+  version: 1,
+  name: 'Untitled',
+  paper: clip.union([rect(180, 160, 640, 440)]),
+  folds: [],
+  ink: [],
+  scale: 1,
+  stand: false,
+})
+export const dist = ([x, y], [u, v]) => Math.hypot(x - u, y - v)
+export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+export const round = ([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]
+export function cut(paper, outline, mode = 'cut') {
+  const fn = { keep: clip.intersection, cut: clip.difference, add: clip.union }[mode]
+  const result = clip.intersection(fn(paper, [outline]), [rect(0, 0, W, H)])
+  if (!result.length) throw Error('That removes the whole sheet. Try a smaller cut.')
+  return result
+}
+export function slit(paper, [x, y], [u, v], width = 4) {
+  const len = Math.hypot(u - x, v - y)
+  if (len < 1) throw Error('Drag a longer line.')
+  const a = (((v - y) / len) * width) / 2,
+    b = (((x - u) / len) * width) / 2
+  return cut(paper, [
+    [x + a, y + b],
+    [u + a, v + b],
+    [u - a, v - b],
+    [x - a, y - b],
+  ])
+}
+export function simplify(points, epsilon = 1.8) {
+  if (points.length < 3) return points
+  const a = points[0],
+    b = points.at(-1),
+    x = b[0] - a[0],
+    y = b[1] - a[1]
+  let max = epsilon,
+    index = -1
+  for (let i = 1; i < points.length - 1; i++) {
+    const [u, v] = points[i],
+      t = clamp(((u - a[0]) * x + (v - a[1]) * y) / (x * x + y * y || 1), 0, 1)
+    const d = Math.hypot(u - a[0] - x * t, v - a[1] - y * t)
+    if (d > max) {
+      max = d
+      index = i
+    }
+  }
+  return index < 0
+    ? [a, b]
+    : [
+        ...simplify(points.slice(0, index + 1), epsilon).slice(0, -1),
+        ...simplify(points.slice(index), epsilon),
+      ]
+}
+function check(ok, message = 'Invalid design.') {
+  if (!ok) throw Error(message)
+}
+export function validate(d) {
+  const point = (p) =>
+    Array.isArray(p) &&
+    p.length === 2 &&
+    p.every(Number.isFinite) &&
+    p[0] >= -1 &&
+    p[0] <= W + 1 &&
+    p[1] >= -1 &&
+    p[1] <= H + 1
+  check(
+    d?.version === 1 &&
+      typeof d.name === 'string' &&
+      d.name.length <= 36 &&
+      typeof d.stand === 'boolean' &&
+      Number.isFinite(d.scale) &&
+      d.scale >= 0.3 &&
+      d.scale <= 2.5,
+  )
+  check(
+    Array.isArray(d.paper) && d.paper.length && d.paper.length <= 24,
+    'Too many scraps. Remove some pieces.',
+  )
+  let nodes = 0
+  for (const p of d.paper) {
+    check(Array.isArray(p) && p.length && p.length <= 40)
+    for (const r of p) {
+      check(Array.isArray(r) && r.length > 3 && r.every(point) && dist(r[0], r.at(-1)) < 0.001)
+      nodes += r.length
+    }
+  }
+  check(nodes <= 650, 'Too many edges. Simplify the outline.')
+  check(d.base == null || point(d.base))
+  check(Array.isArray(d.folds) && d.folds.length <= 24, 'Use up to 24 creases.')
+  for (const f of d.folds)
+    check(
+      point(f.a) && point(f.b) && dist(f.a, f.b) >= 3 && Number.isFinite(f.angle) && Math.abs(f.angle) <= 180,
+      'Draw a longer crease.',
+    )
+  check(Array.isArray(d.ink) && d.ink.length <= 240, 'The ink layer is full.')
+  let strokes = 0
+  for (const s of d.ink) {
+    check(
+      Array.isArray(s.p) &&
+        s.p.length > 0 &&
+        s.p.every(point) &&
+        typeof s.c === 'string' &&
+        /^#[0-9a-f]{6}$/i.test(s.c) &&
+        Number.isFinite(s.w) &&
+        s.w >= 0 &&
+        s.w <= 120,
+    )
+    strokes += s.p.length
+  }
+  check(strokes <= 3600, 'The ink layer is full.')
+}
+export function axis({ a: [x, y], b }) {
+  const l = dist([x, y], b),
+    u = (b[0] - x) / l,
+    v = (b[1] - y) / l
+  return {
+    l,
+    at: (t, h = 0) => [x + u * t - v * h, y + v * t + u * h],
+    side: ([a, b]) => u * (b - y) - v * (a - x),
+    along: ([a, b]) => u * (a - x) + v * (b - y),
+  }
+}
+function intervals(poly, line) {
+  const result = []
+  for (const ring of poly) {
+    for (let i = 1; i < ring.length; i++) {
+      const a = ring[i - 1],
+        b = ring[i]
+      if (Math.abs(line.side(a)) < 1e-5 && Math.abs(line.side(b)) < 1e-5) {
+        const x = line.along(a),
+          y = line.along(b)
+        result.push([Math.min(x, y), Math.max(x, y), Math.sign(y - x)])
+      }
+    }
+  }
+  return result
+}
+function split(poly, line) {
+  const ds = poly[0].map(line.side)
+  if (Math.min(...ds) > -0.001 || Math.max(...ds) < 0.001) return [poly]
+  const halves = [1, -1].map((s) =>
+    clip.intersection(poly, [
+      [line.at(-2000), line.at(2000), line.at(2000, 2000 * s), line.at(-2000, 2000 * s)],
+    ]),
+  )
+  if (!halves[0].some((p) => intervals(p, line).some(([a, b]) => b > 0 && a < line.l))) return [poly]
+  // Rejoin material along sections of the infinite line missed by the stroke.
+  const parts = halves.flat(),
+    groups = parts.map((_, i) => i)
+  const cuts = parts.map((p) => intervals(p, line))
+  for (let i = 0; i < halves[0].length; i++)
+    for (let j = halves[0].length; j < parts.length; j++) {
+      for (const [a, b] of cuts[i])
+        for (const [c, e] of cuts[j]) {
+          const t = Math.max(a, c),
+            end = Math.min(b, e)
+          if (end - t < 0.001 || (end > 0 && t < line.l)) continue
+          const old = groups[i]
+          for (let k = 0; k < groups.length; k++) if (groups[k] === old) groups[k] = groups[j]
+        }
+    }
+  return [...new Set(groups)].flatMap((g) => {
+    const members = parts.filter((_, i) => groups[i] === g)
+    return members.length === 1 ? members : clip.union(...members)
+  })
+}
+const vec = ([x, y]) => new Vector3(x, 0, y)
+const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+// Greedily combine triangle neighbors into convex prisms for the compound collider.
+function convexParts(points, tri) {
+  const parts = []
+  for (let i = 0; i < tri.length; i += 3) parts.push(tri.slice(i, i + 3))
+  for (let i = 0; i < parts.length; i++) {
+    let a = parts[i]
+    for (let j = i + 1; j < parts.length; j++) {
+      const b = parts[j]
+      const k = a.findIndex((v, h) => {
+        const l = b.indexOf(v)
+        return l >= 0 && b[(l + b.length - 1) % b.length] === a[(h + 1) % a.length]
+      })
+      if (k < 0) continue
+      const l = b.indexOf(a[k])
+      const joined = [...a.slice(0, k), ...b.slice(l), ...b.slice(0, l), ...a.slice(k + 2)]
+      if (k === a.length - 1) joined.shift()
+      if (
+        joined.every(
+          (v, h) =>
+            cross(
+              points[v],
+              points[joined[(h + 1) % joined.length]],
+              points[joined[(h + 2) % joined.length]],
+            ) >= -1e-6,
+        )
+      ) {
+        a = parts[i] = joined
+        parts.splice(j, 1)
+        j = i
+      }
+    }
+  }
+  return parts
+}
+export function inside(poly, [x, y]) {
+  let hit = false
+  for (const ring of poly)
+    for (let i = 1; i < ring.length; i++) {
+      const [u, v] = ring[i - 1],
+        [a, b] = ring[i]
+      if (v > y !== b > y && x < ((a - u) * (y - v)) / (b - v) + u) hit = !hit
+    }
+  return hit
+}
+export function compile(d) {
+  validate(d)
+  let polygons = d.paper
+  const lines = d.folds.map(axis)
+  for (const line of lines) {
+    polygons = polygons.flatMap((p) => split(p, line))
+    check(polygons.length <= 80, 'Too many intersecting folds.')
+  }
+  const panels = polygons
+    .map((poly) => {
+      const points = [],
+        holes = []
+      for (const ring of poly) {
+        if (points.length) holes.push(points.length)
+        points.push(...ring.slice(0, -1))
+      }
+      const tri = earcut(points.flat(), holes)
+      let area = 0
+      for (let i = 0; i < tri.length; i += 3)
+        area += Math.abs(cross(points[tri[i]], points[tri[i + 1]], points[tri[i + 2]])) / 2
+      return { poly, points, tri, area, edges: [], parts: convexParts(points, tri) }
+    })
+    .filter((p) => p.area > 0.05)
+    .sort((a, b) => b.area - a.area)
+  check(panels.length && panels[0].area >= 80, 'Keep a larger piece of cardboard.')
+  check(panels.reduce((s, p) => s + p.parts.length, 0) <= 240, 'Too many small cuts. Simplify this shape.')
+  if (d.base) {
+    const i = panels.findIndex((p) => inside(p.poly, d.base))
+    if (i > 0) panels.unshift(...panels.splice(i, 1))
+  }
+  const hinges = lines.map((line, i) => {
+    const segments = []
+    const borders = panels.map((p) => intervals(p.poly, line))
+    for (const [j, p] of panels.entries())
+      for (let k = 0; k < j; k++) {
+        for (const [a, b, side] of borders[j])
+          for (const [c, e] of borders[k]) {
+            const t = Math.max(a, c),
+              end = Math.min(b, e)
+            if (end - t < 0.001) continue
+            const q = panels[k]
+            if (end <= 0 || t >= line.l) continue
+            if (!side) continue
+            const start = line.at(t),
+              stop = line.at(end)
+            p.edges.push({ to: q, i, side: -side })
+            q.edges.push({ to: p, i, side })
+            segments.push({ p, start, stop })
+          }
+      }
+    return segments
+  })
+  const bounds = new Box3()
+  const scale = 0.0068 * d.scale,
+    thickness = 0.065 * Math.sqrt(d.scale)
+  // Walking shared edges propagates parent rotations to nested flaps, independent of drawing order.
+  for (const root of panels) {
+    if (root.m) continue
+    root.m = new Matrix4().makeRotationX(d.stand ? Math.PI / 2 : 0)
+    const queue = [root]
+    for (const p of queue) {
+      for (const { to, i, side } of p.edges) {
+        const f = d.folds[i],
+          origin = vec(f.a),
+          dir = vec(f.b).sub(origin).normalize()
+        const m = p.m
+          .clone()
+          .multiply(new Matrix4().makeTranslation(origin))
+          .multiply(new Matrix4().makeRotationAxis(dir, (-side * f.angle * Math.PI) / 180))
+          .multiply(new Matrix4().makeTranslation(origin.negate()))
+        if (!to.m) {
+          to.m = m
+          queue.push(to)
+        } else
+          check(
+            to.points.every((x) => vec(x).applyMatrix4(m).distanceTo(vec(x).applyMatrix4(to.m)) < 0.1),
+            'These creases cross. Cut a slit to free the flap or flatten a fold.',
+          )
+      }
+    }
+  }
+  for (const p of panels) {
+    p.normal = new Vector3(0, 1, 0).transformDirection(p.m)
+    p.xyz = p.points.map((v) => vec(v).applyMatrix4(p.m).multiplyScalar(scale))
+    const offset = p.normal.clone().multiplyScalar(thickness / 2)
+    for (const v of p.xyz) {
+      bounds.expandByPoint(v.clone().add(offset))
+      bounds.expandByPoint(v.clone().sub(offset))
+    }
+  }
+  const center = bounds.getCenter(new Vector3())
+  for (const p of panels) for (const v of p.xyz) v.sub(center)
+  for (const group of hinges)
+    for (const h of group)
+      h.line = [h.start, h.stop].map((v) => vec(v).applyMatrix4(h.p.m).multiplyScalar(scale).sub(center))
+  return { panels, hinges, size: bounds.getSize(new Vector3()), thickness, scale }
+}
