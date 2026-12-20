@@ -371,10 +371,13 @@ export class Table {
         driveMotors(item, state, dt)
         if (state === 'walk' && item.creature.t.ik) groundIK(item)
       }
-      for (const { joint, a, b, pos } of item.motors) {
+      for (const { joint, a, b, pos, inChain } of item.motors) {
         joint.setMotorMaxForce(run ? 100 : 0)
         if (!run) continue
-        joint.configureMotorPosition(pos, 1200, 60)
+        // Supported limbs also get a post-solve correction. A softer motor
+        // lets the joint yield under contact instead of fighting that correction.
+        if (inChain && item.creature.supported) joint.configureMotorPosition(pos, 180, 24)
+        else joint.configureMotorPosition(pos, 1200, 60)
         item.bodies[a].wakeUp()
         item.bodies[b].wakeUp()
       }
@@ -391,7 +394,7 @@ export class Table {
       body.setLinvel(vel, true)
     }
     this.world.step()
-    for (const item of this.items.values()) groundCreature(item)
+    for (const item of this.items.values()) groundCreature(item, dt)
     for (const { body, before, item } of this.hands.values()) {
       // Asymmetric inertia and contacts can turn a body farther during the solve.
       const q = new Quaternion().copy(body.rotation()).normalize()

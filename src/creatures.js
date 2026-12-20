@@ -47,7 +47,11 @@ export function setupCreature(item, yaw) {
   for (const i of chain.keys()) {
     for (const j of item.model.joints) {
       const k = j.a === i ? j.b : j.b === i ? j.a : -1
-      if (k >= 0 && !chain.has(k)) chain.set(k, { joint: j, parent: i })
+      if (k >= 0 && !chain.has(k)) {
+        const motor = item.motors.find((m) => m.a === j.a && m.b === j.b)
+        if (motor) motor.inChain = true
+        chain.set(k, { joint: j, parent: i, motor })
+      }
     }
   }
   item.creature = { t, hand, root, chain, yaw: yaw + t.yaw * rad, move: [0, 0], grounded: false, jump: false }
@@ -86,7 +90,10 @@ function free(item) {
 export function moveCreature(item, dt) {
   if (!item.creature) return ''
   const c = item.creature
-  if (!free(item)) {
+  c.active = free(item)
+  c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
+  if (!c.active) {
+    c.grounded = c.leaping = false
     c.jump = false
     return 'idle'
   }
@@ -95,10 +102,7 @@ export function moveCreature(item, dt) {
   const moving = !!item.pilot && (move[0] !== 0 || move[1] !== 0)
   const jumping = !!item.pilot && c.jump && grounded && t.jump > 0
   c.jump = false
-  const target = yawRotation(yaw - t.yaw * rad).multiply(item.model.groups[root].rotation)
-  const q = new Quaternion().copy(body.rotation()).normalize()
-  // Only stabilize the torso. Other parts still use dynamic Rapier joints.
-  body.setRotation(q.rotateTowards(target, 9 * dt), true)
+  if (!c.supported) standUpright(item, dt)
   body.setAngvel({ x: 0, y: 0, z: 0 }, true)
   if (item.pilot) {
     const desired = new Vector3(move[0], 0, move[1])
@@ -122,6 +126,13 @@ export function moveCreature(item, dt) {
   if (!c.grounded) return c.leaping && body.linvel().y > 0.05 ? 'jump' : 'fall'
   return moving ? 'walk' : 'idle'
 }
+function standUpright(item, dt) {
+  const { root, t, yaw } = item.creature
+  const body = item.bodies[root]
+  const target = yawRotation(yaw - t.yaw * rad).multiply(item.model.groups[root].rotation)
+  const q = new Quaternion().copy(body.rotation()).normalize()
+  body.setRotation(q.rotateTowards(target, 9 * dt), true)
+}
 // Optional one-dimensional Jacobian IK on terminal links near the floor.
 // Each motor contributes the vertical component of axis × lever arm.
 // Bound corrections so a raised foot still clears the ground during a stride.
@@ -135,8 +146,7 @@ export function groundIK(item) {
     let sum = 0.002
     const terms = []
     for (let k = end; k !== root;) {
-      const { joint: j, parent } = chain.get(k)
-      const m = item.motors.find((m) => m.a === j.a && m.b === j.b)
+      const { joint: j, parent, motor: m } = chain.get(k)
       if (m) {
         const b = item.bodies[parent],
           q = b.rotation()
@@ -167,8 +177,7 @@ export function groundIK(item) {
 function supportPose(item) {
   for (const [child, link] of item.creature.chain) {
     if (!link) continue
-    const { parent, joint: j } = link
-    const motor = item.motors.find((m) => m.a === j.a && m.b === j.b)
+    const { parent, joint: j, motor } = link
     if (!motor) continue
     const a = item.bodies[parent],
       b = item.bodies[child]
@@ -176,27 +185,61 @@ function supportPose(item) {
     const goal = q
       .clone()
       .multiply(new Quaternion().setFromAxisAngle(j.axis, (parent === j.a ? 1 : -1) * motor.pos))
-    const pose = new Quaternion().copy(b.rotation()).normalize().slerp(goal, 0.42)
+    // Hold the commanded angle firmly at rest, including deliberate bends.
+    // Limit recovery speed when standing up from a ragdoll or a grab.
+    const pose = new Quaternion().copy(b.rotation()).normalize()
+    const strength = item.creature.grounded && item.state === 'idle' ? 0.6 : 0.42
+    pose.rotateTowards(goal, Math.min(12 * rad, pose.angleTo(goal) * strength))
     const offset = (i) => j.anchor.clone().sub(item.model.groups[i].center)
     const pivot = offset(parent).applyQuaternion(q).add(a.translation())
     b.setRotation(pose, true)
     b.setTranslation(pivot.sub(offset(child).applyQuaternion(pose)), true)
+    if (!item.creature.grounded) continue
+    // Bleed off relative motion left over from the pre-correction pose.
+    b.setLinvel(new Vector3().copy(b.linvel()).lerp(a.linvel(), strength), true)
+    b.setAngvel(new Vector3().copy(b.angvel()).lerp(a.angvel(), strength), true)
   }
 }
-export function groundCreature(item) {
-  if (!free(item)) return
-  const { chain, root } = item.creature
-  if (item.state === 'walk' && item.running && item.creature.t.parts && item.creature.t.ik) supportPose(item)
+export function groundCreature(item, dt) {
+  const c = item.creature
+  if (!c?.active) return
+  const { chain, root } = c
+  // IK adjusts the walking targets. Resisting gravity is needed even
+  // without a gait, without inferred anatomy, and between footsteps.
+  if (c.supported) {
+    // Righting a fallen torso before the solve can drive it into the mat.
+    // Recover the whole pose together before measuring floor clearance.
+    standUpright(item, dt)
+    supportPose(item)
+  }
   let y = Infinity
   for (const i of chain.keys()) y = Math.min(y, lowest(item.model.groups[i], item.bodies[i]).y)
-  const c = item.creature
-  c.grounded = y < 0.04 && (!c.leaping || item.bodies[root].linvel().y < 0)
+  const body = item.bodies[root]
+  const height = body.translation().y
+  // Folding a planted leg shortens the stance, even when the torso has
+  // barely moved. Follow that change without starting a fall/idle cycle.
+  const planted = c.supported && c.grounded && height - c.lastHeight < 0.04
+  c.grounded = (planted || y < (item.state === 'walk' ? 0.1 : 0.04)) && (!c.leaping || body.linvel().y < 0)
   if (c.grounded) c.leaping = false
-  if (item.state === 'walk' && !c.leaping && y < 0.1) {
-    c.grounded = true
-    if (y > 0.005) y -= 0.005
-    else y = Math.min(0, y)
-  } else y = Math.min(0, y)
+  if (c.supported && c.grounded) {
+    // Moving the stance onto the mat has resolved the impact. Leaving
+    // its vertical speed in the solver can launch the next pose.
+    const impact = body.linvel().y
+    for (const [i, link] of chain) {
+      if (link && !link.motor) continue
+      const b = item.bodies[i]
+      const v = b.linvel()
+      v.y = (v.y - impact) * 0.35
+      if (!item.pilot) {
+        v.x *= 0.85
+        v.z *= 0.85
+      }
+      b.setLinvel(v, true)
+    }
+    y -= 0.004
+  } else if (item.state === 'walk' && c.grounded && y > 0.005) y -= 0.005
+  else y = Math.min(0, y)
+  c.lastHeight = height - y
   if (y !== 0)
     for (const i of chain.keys()) {
       const b = item.bodies[i],

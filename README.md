@@ -82,7 +82,7 @@ Open **Advanced → Labels**. Choose a quick button or type a word and press Ent
 
 Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the starting pose. The coloured arrow shows the point and direction. XYZ offsets use table units from the attached body. Y points up and zero yaw faces negative Z. The point follows its panel as it moves.
 
-- **Creature** works with a single rigid piece and no animations. Glue parts or connect them with hinges so they move together. Pick a torso face for a stable camera. Walking keeps the connected parts above the mat. Optional **Walking ground IK** adjusts powered joints near the floor. It does not plan steps over obstacles. Ragdoll releases the motors and upright control. Other players can still grab you.
+- **Creature** works with a single rigid piece and no animations. Glue parts or connect them with hinges so they move together. Pick a torso face for a stable camera. Standing and walking follow changes in leg length to keep the lowest point on the mat. Powered joints hold the chosen pose while standing, including with **Walking ground IK** off. New automatic idle clips leave hips, knees and ankles at their Fold angles. Optional **Walking ground IK** adjusts powered joints near the floor. It does not plan steps over obstacles. Ragdoll releases the motors and upright control. Other players can still grab you.
 - **Launcher** uses a snapshot of the selected save. Start with a small cutout, save it, then select it under **Payload** on a different design. Place the muzzle just outside the body to avoid colliding with the launcher. Each shot becomes a regular object and counts toward the table limit. Add Holdable to use the launcher while inhabiting a creature.
 
 ## Build an assembly

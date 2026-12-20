@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { compile, sheet, cut, rect } from '../src/pattern.js'
 import { attach, rig, recut } from '../src/assembly.js'
 import { combine } from '../src/shapes.js'
@@ -160,6 +160,223 @@ test('detects either barrel direction, uses a named projectile snapshot and fire
     }
   }
   assert.ok(tag(describe(sheet(), 'cannon'), 'launcher').ammo)
+})
+// A wide, heavy torso on thin legs used to fold down onto its knees
+// after a few seconds at rest, even with the motors targeting zero.
+function tallActor(links) {
+  const d = sheet()
+  d.stand = true
+  d.paper = cut(d.paper, rect(240, 170, 520, 170), 'keep')
+  for (const x of [390, 610]) {
+    d.paper = cut(d.paper, rect(x - 12, 320, 24, 320), 'add')
+    for (let i = 0; i < links; i++) {
+      const y = 350 + (280 * i) / links
+      d.folds.push({ a: [x - 20, y], b: [x + 20, y], angle: 0 })
+    }
+  }
+  return describe(d, 'person')
+}
+test('weight-bearing joints support the torso at rest, after stopping and on ragdoll recovery', () => {
+  const table = new Table()
+  try {
+    table.reset(true)
+    const d = tallActor(3)
+    const idle = d.clips.find((c) => c.state === 'idle')
+    for (const row of idle.frames)
+      assert.deepEqual(
+        row,
+        d.folds.map((f) => f.angle),
+      )
+    const id = table.add(d, 0, 0),
+      item = table.items.get(id)
+    const root = item.creature.root
+    const expected = item.size.y / 2 + item.model.groups[root].position.y
+    const checkStanding = () => {
+      const height = item.bodies[root].translation().y
+      assert.ok(Math.abs(height - expected) < 0.03, 'Expected ' + expected + ' but got ' + height)
+      for (const [i, b] of item.bodies.entries()) {
+        const angle = item.model.groups[i].rotation.angleTo(new Quaternion().copy(b.rotation()).normalize())
+        assert.ok(angle < 0.075, 'Unexpected tilt of ' + angle + ' radians on link ' + i)
+      }
+    }
+    const act = (type, extra = {}) => table.act('a', { type, id, ...extra })
+    const advance = (n) => {
+      for (let i = 0; i < n; i++) table.step()
+    }
+    advance(120)
+    for (let i = 0; i < 180; i++) {
+      table.step()
+      checkStanding()
+    }
+    act('inhabit')
+    act('drive', { move: [0, -1], yaw: 0 })
+    advance(75)
+    assert.equal(item.state, 'walk')
+    act('drive', { move: [0, 0], yaw: 0 })
+    advance(90)
+    checkStanding()
+    act('ragdoll')
+    // Disturb the perfectly balanced stance so gravity can fold the legs.
+    item.bodies[root].setLinvel({ x: 0, y: 0, z: 2 }, true)
+    advance(90)
+    assert.ok(item.bodies[root].translation().y < expected * 0.8)
+    act('ragdoll')
+    advance(120)
+    checkStanding()
+  } finally {
+    table.dispose()
+  }
+})
+test('manual creatures without IK hold commanded bends and release when power is off', () => {
+  const table = new Table()
+  try {
+    table.reset(true)
+    const d = tallActor(2)
+    delete d.labels[0].parts
+    d.labels[0].ik = false
+    d.clips = [{ name: 'Crouch', state: 'manual', duration: 1, loop: true, frames: [[30, -36, 30, -36]] }]
+    for (const f of d.folds) f.hinge = { min: -52, max: 77, powered: true }
+    const id = table.add(d, 0, 0),
+      item = table.items.get(id)
+    const root = item.creature.root
+    const expected = item.size.y / 2 + item.model.groups[root].position.y
+    const height = () => item.bodies[root].translation().y / expected
+    const act = (type, extra = {}) => table.act('a', { type, id, ...extra })
+    const settle = () => {
+      for (let i = 0; i < 120; i++) table.step()
+    }
+    settle()
+    assert.ok(height() > 0.98)
+    act('clip', { clip: 0 })
+    settle()
+    assert.ok(height() > 0.9 && height() < 0.97)
+    act('clip', { clip: -1 })
+    settle()
+    assert.ok(height() > 0.98)
+    act('power')
+    item.bodies[root].setLinvel({ x: 0, y: 0, z: 2 }, true)
+    settle()
+    assert.ok(height() < 0.8)
+    act('power')
+    settle()
+    assert.ok(height() > 0.98)
+  } finally {
+    table.dispose()
+  }
+})
+test('a small creature lying flat can right itself without kicking off the mat', () => {
+  const table = new Table()
+  try {
+    table.reset(true)
+    const d = tallActor(2)
+    d.scale = 0.4
+    const id = table.add(d, 0, 0)
+    const item = table.items.get(id)
+    const root = item.creature.root
+    const expected = item.size.y / 2 + item.model.groups[root].position.y
+    const flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
+    table.act('a', { type: 'ragdoll', id })
+    item.model.groups.forEach((g, i) => {
+      const b = item.bodies[i]
+      b.setRotation(flat.clone().multiply(g.rotation), true)
+      b.setTranslation(
+        g.position
+          .clone()
+          .applyQuaternion(flat)
+          .add(new Vector3(0, 0.04, 0)),
+        true,
+      )
+    })
+    for (let i = 0; i < 60; i++) table.step()
+    assert.ok(item.bodies[root].translation().y < expected * 0.2)
+    table.act('a', { type: 'ragdoll', id })
+    for (let i = 0; i < 100; i++) {
+      table.step()
+      const height = item.bodies[root].translation().y
+      assert.ok(height < expected + 0.05)
+      if (i > 50) assert.ok(Math.abs(height - expected) < 0.03)
+    }
+  } finally {
+    table.dispose()
+  }
+})
+test('landing and rapidly changing leg length do not launch an idle creature', () => {
+  const table = new Table()
+  try {
+    const actor = tallActor(1)
+    actor.scale = 1.3
+    for (const f of actor.folds) f.hinge = { min: -90, max: 90, powered: true }
+    actor.clips = [
+      {
+        name: 'Bend',
+        state: 'idle',
+        loop: true,
+        duration: 0.9,
+        frames: [
+          [65, 65],
+          [-65, -65],
+        ],
+      },
+    ]
+    for (const d of [walker(), actor]) {
+      table.reset(true)
+      const id = table.add(d, 0, 0)
+      const item = table.items.get(id)
+      const root = item.bodies[item.creature.root]
+      const floor = () => Math.min(...item.model.groups.map((g, i) => lowest(g, item.bodies[i]).y))
+      assert.ok(floor() > 1)
+      let landed = false
+      const heights = []
+      for (let i = 0; i < 300; i++) {
+        table.step()
+        if (floor() < 0.04) landed = true
+        if (!landed) continue
+        assert.ok(floor() >= -1e-5 && floor() < 0.04, 'Lost contact at frame ' + i)
+        assert.ok(Math.abs(root.linvel().y) < 0.25)
+        heights.push(root.translation().y)
+      }
+      assert.ok(heights.length > 200)
+      if (d === actor) assert.ok(Math.max(...heights) - Math.min(...heights) > 0.75)
+    }
+  } finally {
+    table.dispose()
+  }
+})
+test('jumping and throwing a supported creature both release its stance until landing', () => {
+  const table = new Table()
+  try {
+    table.reset(true)
+    const id = table.add(walker(), 0, 0)
+    const item = table.items.get(id)
+    const part = item.creature.root
+    const act = (type, extra = {}) => table.act('a', { id, part, type, ...extra })
+    const advance = (n) => {
+      for (let i = 0; i < n; i++) table.step()
+    }
+    const floor = () => Math.min(...item.model.groups.map((g, i) => lowest(g, item.bodies[i]).y))
+    advance(100)
+    act('inhabit')
+    act('drive', { move: [0, 0], yaw: 0, jump: true })
+    advance(18)
+    assert.equal(item.state, 'jump')
+    assert.ok(floor() > 0.6)
+    advance(100)
+    assert.equal(item.state, 'idle')
+    assert.ok(floor() < 0.04)
+    act('exit')
+    act('grab')
+    act('move', { p: [0, item.bodies[part].translation().y + 2, 0] })
+    advance(7)
+    act('release')
+    const released = floor()
+    advance(10)
+    assert.ok(floor() > released + 0.3)
+    advance(180)
+    assert.ok(floor() < 0.04)
+    assert.equal(item.state, 'idle')
+  } finally {
+    table.dispose()
+  }
 })
 test('a generated person walks without buckling, can jump, go limp and be grabbed', () => {
   const table = new Table()

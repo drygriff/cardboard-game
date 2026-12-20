@@ -238,8 +238,12 @@ export function animateBody(d, plan, kind, speed) {
         if (!channels.has(i) || existing.some((c) => c.frames.some((row) => row[i] != null))) return null
         const { role, swing, phase } = channels.get(i)
         let delta = value * phase
-        if (state === 'idle') delta = value * (role === 'tail' ? 0.75 : role === 'neck' ? 0.5 : 0.12)
-        else if (state === 'walk') {
+        if (state === 'idle') {
+          // Breathe above the hips. Keep weight-bearing joints at the authored rest angle.
+          delta = /hip|knee|ankle/.test(role)
+            ? 0
+            : value * (role === 'tail' ? 0.75 : role === 'neck' ? 0.5 : 0.12)
+        } else if (state === 'walk') {
           if (/knee|elbow/.test(role)) delta = -Math.max(0, cycle[(n + 1) % 4] * phase)
           if (role === 'neck') delta = n % 2 ? 0 : 0.6
         } else delta = value * (/hip|shoulder/.test(role) ? 1 : -1)
