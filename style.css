@@ -2168,3 +2168,392 @@ dialog:has(.preferences) {
     gap: 1px;
   }
 }
+
+/* Cut, Fold, Describe */
+#studio .editorTop {
+  z-index: 8;
+}
+#advanced {
+  position: relative;
+}
+#advanced summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+#advanced summary svg {
+  width: 16px;
+  height: 16px;
+}
+#advanced[open] summary {
+  background: var(--cream);
+}
+#advanced nav {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border: var(--edge);
+  border-radius: 15px;
+  box-shadow: var(--shade);
+  background: var(--cream);
+  min-width: 150px;
+}
+#advanced nav button {
+  justify-content: flex-start;
+}
+#advanced nav button:hover,
+#description .plain:hover {
+  background: #ffe5a9;
+}
+#foldBar {
+  display: none;
+}
+#studio.bending .work {
+  grid-template-areas: 'toolbar toolbar' 'preview properties';
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#studio.bending:not(.inspecting) .work {
+  grid-template-areas: 'toolbar' 'preview';
+  grid-template-columns: 1fr;
+}
+#studio.bending:not(.inspecting) .properties {
+  display: none;
+}
+#studio.bending #foldBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  grid-area: toolbar;
+  background: #eedfbd;
+  padding: 5px;
+  border-bottom: var(--edge);
+}
+#foldBar .choices {
+  padding: 0;
+  gap: 2px;
+}
+#foldBar button {
+  padding: 6px 10px;
+  font-size: 14px;
+  min-height: 31px;
+  white-space: nowrap;
+}
+#foldBar svg {
+  width: 17px;
+  height: 17px;
+}
+#studio .preview #arrangeBar {
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#arrangeBar strong {
+  padding: 0 7px;
+  font-size: 14px;
+}
+#studio #dial button {
+  gap: 4px;
+  background: #eedbbc;
+}
+#studio #dial button.active {
+  background: #a7e6cb;
+  box-shadow: inset 0 -2px #70bc9e;
+}
+#studio.describing :is(#assembly, #angleOptions, .objectOptions) {
+  display: none;
+}
+#studio.describing .work {
+  grid-template-columns: minmax(0, 1fr) clamp(345px, 30vw, 420px);
+  grid-template-rows: minmax(0, 1fr);
+}
+#studio.describing .properties {
+  background: #fff5dd;
+}
+#description {
+  padding: clamp(17px, 2vw, 28px);
+  border: 0;
+  gap: 12px;
+}
+#description label[for='answer'] {
+  font: 32px Lilita;
+  letter-spacing: -0.5px;
+}
+#description #answer {
+  font-size: 17px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+}
+#description #applyWords {
+  justify-content: space-between;
+  padding: 10px 14px;
+  min-height: 44px;
+}
+#description #answerResult,
+#partEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#description p {
+  font-size: 14px;
+  line-height: 1.48;
+  margin: 0;
+  color: #765539;
+}
+#description h3 {
+  font-size: 20px;
+  margin-top: 7px;
+}
+#description .wordChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#description .wordChips button,
+#description .wordChips b {
+  padding: 6px 10px;
+  background: #efdfbc;
+  border-radius: 10px;
+  font-size: 14px;
+  text-transform: capitalize;
+}
+#description .wordChips b {
+  background: #ccf0dd;
+  color: #1d5f51;
+}
+#description .wordChips button:hover {
+  background: #ffdb7a;
+}
+#description .wordChips button.active {
+  background: var(--gold);
+}
+#description .row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+#description select {
+  flex: 1;
+  min-width: 0;
+  background: #fffaf0;
+  max-width: 100%;
+}
+#description #testMotion {
+  font-size: 14px;
+  background: #246653;
+  color: var(--cream);
+  border: 0;
+  flex: none;
+  min-width: 108px;
+}
+#description #proposal {
+  border-radius: 14px;
+  padding: 12px;
+  background: #fff0b6;
+  border: 1px solid #d49c3b;
+}
+#proposal h3 {
+  margin: 0;
+}
+#proposal button {
+  margin-top: 10px;
+  font-size: 14px;
+  padding: 7px;
+}
+#description #partsToggle {
+  justify-content: space-between;
+  background: #eedfbd;
+}
+#description #partsToggle.active {
+  background: var(--gold);
+}
+#description #partEditor button {
+  font-size: 13px;
+  min-height: 29px;
+}
+#fineTune {
+  border-top: 2px solid #e3cdab;
+  display: flex;
+  justify-content: space-evenly;
+  padding-top: 9px;
+  gap: 5px;
+}
+#fineTune button {
+  font-size: 14px;
+}
+#samples {
+  display: flex;
+  justify-content: space-evenly;
+  gap: 4px;
+}
+#samples button {
+  font-size: 14px;
+}
+#guideMap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#guideMap path {
+  fill: none;
+  stroke: #fff5bc;
+  stroke-dasharray: 6 5;
+  stroke-width: 3;
+  filter: drop-shadow(0px 1px 2px #322315);
+}
+#guideMap circle {
+  stroke: var(--brown);
+  stroke-width: 2;
+}
+#guideMap [data-pin] {
+  pointer-events: all;
+  cursor: pointer;
+}
+#guideMap text {
+  font: 950 12px Nunito;
+  fill: var(--brown);
+  text-anchor: middle;
+  pointer-events: none;
+}
+#guideMap .caption {
+  font-size: 14px;
+  stroke: #fff4d8;
+  stroke-width: 4;
+  paint-order: stroke;
+  text-transform: capitalize;
+}
+#guideMap [data-pin]:hover circle {
+  fill: white;
+}
+@media (max-width: 945px) {
+  #advanced summary {
+    padding: 6px;
+    font-size: 12px;
+  }
+  #studio.describing .work {
+    grid-template-columns: minmax(0, 1fr) 302px;
+  }
+  #studio.bending #dial {
+    gap: 1px;
+  }
+  #studio.bending #dial strong,
+  #studio.bending #dial button svg {
+    display: none;
+  }
+  #studio.bending.inspecting #dial em {
+    display: none;
+  }
+  #studio.bending.inspecting #dial label {
+    flex-direction: column;
+  }
+}
+@media (max-width: 660px) {
+  #foldBar button,
+  #studio #foldBar .smart {
+    font-size: 11px;
+    gap: 0;
+    padding: 4px;
+  }
+  #foldBar button svg {
+    display: none;
+  }
+  #studio.bending #foldBar {
+    gap: 2px;
+  }
+  #studio.bending #dial label {
+    padding: 0 1px;
+  }
+  #studio.bending #dial button {
+    font-size: 12px;
+    padding: 5px;
+  }
+  #studio.bending #dial input {
+    width: 49px;
+  }
+  #studio #arrangeBar button {
+    font-size: 11px;
+    padding: 4px;
+  }
+  #arrangeBar strong {
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  #studio .preview #previewHint {
+    font-size: 11px;
+    white-space: normal;
+    min-width: 95%;
+    text-align: center;
+  }
+  #advanced summary {
+    font-size: 12px;
+  }
+  #description label[for='answer'] {
+    font-size: 25px;
+  }
+  #description #answer {
+    min-height: 36px;
+    font-size: 15px;
+    padding: 6px;
+  }
+  #description #applyWords {
+    min-height: 35px;
+    padding: 6px 10px;
+    font-size: 15px;
+  }
+  #description {
+    gap: 7px;
+    padding: 12px 17px;
+  }
+}
+@media (max-width: 595px) and (orientation: portrait) {
+  #studio.bending.inspecting .work {
+    grid-template-areas: 'toolbar' 'preview' 'properties';
+    grid-template-rows: auto minmax(0, 1fr) 38%;
+    grid-template-columns: 1fr;
+  }
+  #studio.describing .work {
+    grid-template-areas: 'preview' 'properties';
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 50%;
+  }
+}
+
+#timeline [data-track] span {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  text-transform: capitalize;
+}
+#motion .channelName {
+  text-transform: capitalize;
+}
+#studio #description #proposal .row {
+  gap: 7px;
+}
+#studio #description #proposal button {
+  padding: 7px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#description .wordChips button {
+  overflow-wrap: anywhere;
+}
+#description p {
+  overflow-wrap: anywhere;
+}
+#studio #samples {
+  flex-wrap: wrap;
+}

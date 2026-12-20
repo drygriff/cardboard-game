@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { tag } from './motion.js'
-import { clamp, inside } from './pattern.js'
+import { worldPoint } from './features.js'
+import { clamp, inside, compile } from './pattern.js'
 
 const up = new Vector3(0, 1, 0),
   rad = Math.PI / 180
@@ -34,7 +35,14 @@ export function pointOn(item, t) {
 export function setupCreature(item, yaw) {
   const t = tag(item.d, 'creature')
   if (!t) return
-  const root = partFor(item.model, t)
+  const root = partFor(item.model, t.parts?.torso ?? t)
+  const grip = t.parts?.['right hand'] ?? t.parts?.['left hand']
+  let hand
+  if (grip) {
+    const i = partFor(item.model, grip)
+    const p = worldPoint(compile(item.d), grip)
+    if (p) hand = { ...grip, point: p.sub(item.model.groups[i].position).toArray(), yaw: 0, pitch: 0 }
+  }
   const chain = new Map([[root, null]])
   for (const i of chain.keys()) {
     for (const j of item.model.joints) {
@@ -42,7 +50,7 @@ export function setupCreature(item, yaw) {
       if (k >= 0 && !chain.has(k)) chain.set(k, { joint: j, parent: i })
     }
   }
-  item.creature = { t, root, chain, yaw: yaw + t.yaw * rad, move: [0, 0], grounded: false, jump: false }
+  item.creature = { t, hand, root, chain, yaw: yaw + t.yaw * rad, move: [0, 0], grounded: false, jump: false }
   item.ragdoll = false
 }
 export function resetInput(item) {
@@ -153,9 +161,32 @@ export function groundIK(item) {
     }
   }
 }
+// A long, light leg can buckle under the table's friction. Stabilize the
+// powered chain about each physical pivot after contact resolution. Traverse
+// from the torso out so the next anchor sees its corrected parent.
+function supportPose(item) {
+  for (const [child, link] of item.creature.chain) {
+    if (!link) continue
+    const { parent, joint: j } = link
+    const motor = item.motors.find((m) => m.a === j.a && m.b === j.b)
+    if (!motor) continue
+    const a = item.bodies[parent],
+      b = item.bodies[child]
+    const q = new Quaternion().copy(a.rotation()).normalize()
+    const goal = q
+      .clone()
+      .multiply(new Quaternion().setFromAxisAngle(j.axis, (parent === j.a ? 1 : -1) * motor.pos))
+    const pose = new Quaternion().copy(b.rotation()).normalize().slerp(goal, 0.42)
+    const offset = (i) => j.anchor.clone().sub(item.model.groups[i].center)
+    const pivot = offset(parent).applyQuaternion(q).add(a.translation())
+    b.setRotation(pose, true)
+    b.setTranslation(pivot.sub(offset(child).applyQuaternion(pose)), true)
+  }
+}
 export function groundCreature(item) {
   if (!free(item)) return
   const { chain, root } = item.creature
+  if (item.state === 'walk' && item.running && item.creature.t.parts && item.creature.t.ik) supportPose(item)
   let y = Infinity
   for (const i of chain.keys()) y = Math.min(y, lowest(item.model.groups[i], item.bodies[i]).y)
   const c = item.creature
@@ -176,6 +207,11 @@ export function groundCreature(item) {
 }
 export function carryTarget(item) {
   const { point, rotation } = pointOn(item, tag(item.d, 'creature'))
+  if (item.creature.hand)
+    return {
+      point: pointOn(item, item.creature.hand).point.add(new Vector3(0, 0, -0.16).applyQuaternion(rotation)),
+      rotation,
+    }
   return { point: point.add(new Vector3(0.38, -0.24, -1).applyQuaternion(rotation)), rotation }
 }
 export function followGrip(hand) {

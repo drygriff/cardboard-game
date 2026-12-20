@@ -74,6 +74,13 @@ export class Preview {
     const hit = this.hit(e)
     if (!hit) return
     const { panel, point } = hit
+    if (editor.describing) {
+      if (editor.description.picking) {
+        g.mode = 'ignore'
+        editor.description.pick(hit)
+      }
+      return
+    }
     if (editor.labelling) {
       editor.animator.pick(hit)
       return
@@ -298,10 +305,19 @@ export class Preview {
       Math.max(size.length() * 0.94, size.y * 1.45, size.x / this.camera.aspect) *
       1.95 *
       this.zoom *
-      (this.editor.animating ? (h < 380 ? 1.35 : 1.22) : 1)
+      (this.editor.animating
+        ? h < 380
+          ? 1.35
+          : 1.22
+        : this.editor.describing &&
+            this.editor.description.tuning &&
+            this.editor.d.labels?.some((t) => t.word === 'launcher')
+          ? 1.3
+          : 1)
     this.camera.position.setFromSphericalCoords(r, Math.PI / 2 - this.pitch, this.yaw)
     this.camera.lookAt(0, 0, 0)
     this.renderer.render(this.scene, this.camera)
     drawJoints(this, w, h)
+    if (this.editor.describing) this.editor.description.overlay(w, h)
   }
 }

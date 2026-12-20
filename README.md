@@ -6,13 +6,36 @@ A 3D cardboard sandbox for one to four players. It opens on a solo worktable. Al
 
 **Try a creature** with **Create → folder → Try Skitter → Place object → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
 
+## Cut → Fold → Describe
+
+Try **Create → folder → Paper pal**, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch the pup** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
+
+In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. You can also go straight to Save or Place. A description is optional.
+
+| Try typing | What happens |
+| --- | --- |
+| fast jumping person | Looks for a torso, head, hands, feet and joint chains. Generates motion for usable creases. |
+| static person | Keeps the character inhabitable and skips automatic articulation. |
+| slow dog | Looks for a head, tail and legs. Supports a flat side view or a folded four-legged shape. |
+| beetle | Uses the general creature behaviour. More specific names can share a parent category. |
+| handheld cannon | Combines a grip and launcher. Pick up with G and fire with F, or select it on the table and press X. |
+| gun that shoots beans | Uses a saved design named Bean as a projectile. The payload is a copy. |
+| tiny projectile | Makes a small payload you can save for another design. |
+| moving fan | Powers usable creases and creates a repeating Idle clip. |
+
+The vocabulary runs locally. Words like **quick**, **slow**, **springy**, **tiny**, **huge** and **rigid** change applicable settings. Extra words can stay in the name. A launcher uses a matching named save, otherwise an unspecified payload uses the latest saved Projectile. A paper pellet is available as a fallback. Change **Payload** to use a different save.
+
+**Drawn creases take priority.** A flat, uncreased character stays rigid. If a person or dog outline has distinct limbs, dashed lines show optional creases. Click **Add creases** to accept them, or keep your shape as it is. Undo reverses the whole change. For loose cutouts, use **Fold → Arrange & glue** to connect limbs to the body.
+
+Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle and click the corresponding face. To correct a joint, choose its role and click one or more numbered creases. Use **Fixed** to exclude a crease from automatic animation. Very unusual shapes, closed shells and intersecting folds may need manual adjustment. The **Advanced** menu opens **Animate** and **Labels**. You can change the generated clips and settings there. A saved design remembers the resolved behaviour even if the vocabulary changes later.
+
 ## Make a piece
 
 1. Click **Create** or press **C**. Sketch a closed outline with Freehand or choose Polygon, Regular polygon, Rectangle or Ellipse. For a regular polygon, set 3–64 sides and drag from the centre to a corner. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape or creates a separate piece if you draw across a gap.
 2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. Choose Square, Triangular or Hexagonal beside **Snap** to draw on grid vertices. Toggle **Snap** to draw freely. Shift constrains lines to 45° steps on a square grid and makes circles and squares.
 3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**. Swipe across several creases with **Erase folds**, or use **Clear all creases**. One undo brings them all back.
 4. Open **Fold**. Drag a flap, a numbered pin or an angle value. You can also type a signed angle in degrees. Right-drag to orbit. The selected crease glows yellow. The preview holds its position as you fold. Use the reset view button to frame the new shape. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
-5. Set the size and optionally **Stand upright**. Click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
+5. Use **Upright** to stand the sheet up. Select **Details** for size, groups or exact transforms. Open **Describe** to give it behaviour, then click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
 
 Drag a number sideways to change it. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
 
@@ -24,11 +47,11 @@ Use the save icon to keep designs in this browser and the folder icon to reopen 
 
 The strip length is the sum of the chosen edges. Each corner gets a crease with its own signed turn angle. **Fit & glue in 3D** attaches the first panel perpendicular to the selected face. Leave it unchecked to get a separate folded strip. The flat strip can extend beyond the original sheet. The tool follows a flat outline, so it works best on a planar face. A small cutting gap keeps the strip separate on the mat.
 
-In **Fold**, Shift-click the numbered joints in the preview or tick the boxes beside the fold numbers. To save this selection as a group, enter a group name and click **Group**. Reuse a name to add members. Collapse a group for clarity, or apply a shared angle, relative bend or limit. **Bend by** preserves differences until a hinge reaches a stop. **Power all** and **Passive** set up flexible joints. To split a group, select members and choose **Ungroup**. The individual settings stay intact.
+In **Fold → Details**, Shift-click the numbered joints in the preview or tick the boxes beside the fold numbers. To save this selection as a group, enter a group name and click **Group**. Reuse a name to add members. Collapse a group for clarity, or apply a shared angle, relative bend or limit. **Bend by** preserves differences until a hinge reaches a stop. **Power all** and **Passive** set up flexible joints. To split a group, select members and choose **Ungroup**. The individual settings stay intact.
 
 ## Hinges and motors
 
-Tick **Hinge** on a crease to make it flexible on the table. The yellow dot on the arc controls the angle. Drag the blue **Min** and coral **Max** handles to set the stops. The same values are available below the model. The Fold angle is the starting pose. Changing a stop limits playback across all clips. Widening it again restores the range of any keys outside those limits.
+Select a numbered crease in Fold. Toggle **Hinge** or **Power** below the model. Power enables the hinge in the same step. The yellow dot on the arc controls the angle. Drag the blue **Min** and coral **Max** handles to set the stops. The same values are available below the model. The Fold angle is the starting pose. Changing a stop limits playback across all clips. Widening it again restores the range of any keys outside those limits.
 
 Use **Multi** or Shift-click to add or remove joints from your selection. **All** selects every available joint. **Solo** keeps the active one. A bend moves selected angles together until each reaches its stop. Dragging a stop sets that limit across the selected hinges. Hide the overlay with **Joints** for a clear view.
 
@@ -38,7 +61,7 @@ Try a single fold on a rectangular sheet. Set the hinge from 0° to 90°, turn o
 
 ## Animate
 
-1. Open **Animate** and choose a clip. **New** starts a two-pose clip. Use the copy icon to duplicate the current animation. **Seconds** changes the duration of the entire clip. The speed menu beside the clock changes preview playback only.
+1. Open **Advanced → Animate** and choose a clip. **New** starts a two-pose clip. Use the copy icon to duplicate the current animation. **Seconds** changes the duration of the entire clip. The speed menu beside the clock changes preview playback only.
 2. Click or drag across the ruler to choose a time. Drag a powered flap, the yellow dot or a joint number value to key the selection. **Key** records the selected joints at the current time. The diamond beside a joint adds or removes just that key. A track without keys leaves that joint to the underlying animation or starting pose.
 3. Drag a diamond along its track to change timing. Shift-click track names to select several joints. Drag a diamond on **All poses** to move all keys at that time. Nearby key times snap together. Hold Alt for precise placement. **Copy pose** inserts the current pose between keys. **Delete** removes selected keys, or the whole pose if you picked its diamond on All poses.
 4. Choose **Linear**, **Smooth** or **Hold** to control interpolation. Toggle looping with the repeat button. Press Space to play or pause, Home to rewind, the arrow keys to step between keys, or K to key the selection. The + and − buttons zoom the timeline.
@@ -48,7 +71,7 @@ Place the design to test gravity and collisions. The editor previews authored an
 
 ## Labels and creatures
 
-Open the **Labels** tab. Choose a quick button or type a word and press Enter or **Add**. Labels are local game rules. They require no AI service or API key. The first label of each kind is active. If you import another copy, use **Make active** to switch.
+Open **Advanced → Labels**. Choose a quick button or type a word and press Enter or **Add**. Labels are local game rules. They require no AI service or API key. The first label of each kind is active. If you import another copy, use **Make active** to switch.
 
 | Label | Also accepts | What it does |
 | --- | --- | --- |
@@ -74,7 +97,7 @@ When a flap moves, any pieces glued onto it move with it. Loose pieces simulate 
 
 ## Snapping and colour
 
-**Grid snap** starts on. **Smart snap** starts on in both views. In Cut & draw it finds corners, edge midpoints, nearby edges and horizontal or vertical alignments. Explicit grid snapping takes priority. In Fold it catches common angles every 15° and aligns nearby vertices and edge midpoints while arranging. Typed angles stay exact.
+**Grid snap** starts on. **Smart snap** starts on in both views. In Cut it finds corners, edge midpoints, nearby edges and horizontal or vertical alignments. Explicit grid snapping takes priority. In Fold it catches common angles every 15° and aligns nearby vertices and edge midpoints while arranging. Typed angles stay exact.
 
 Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add colour** starts from the selected swatch and supports HSV sliders and six-digit hex. The sidebar shows visible colours and keeps unused swatches available for this editing session. Reopening a design rebuilds the palette from its visible paint.
 

@@ -133,7 +133,15 @@ export function recut(d, paper, model) {
     next.labels = d.labels.flatMap((t) => {
       const anchored = t.anchor ? paper.findIndex((p) => inside(p, t.anchor)) : -1
       const piece = anchored >= 0 ? anchored : origins.indexOf(t.piece)
-      return piece < 0 ? [] : [{ ...t, piece }]
+      const parts =
+        t.parts &&
+        Object.fromEntries(
+          Object.entries(t.parts).flatMap(([k, m]) => {
+            const index = paper.findIndex((poly) => inside(poly, m.anchor))
+            return index < 0 ? [] : [[k, { ...m, piece: index }]]
+          }),
+        )
+      return piece < 0 ? [] : [{ ...t, piece, parts }]
     })
   next.folds = d.folds.map((f) =>
     f.pieces ? { ...f, pieces: origins.flatMap((i, j) => (f.pieces.includes(i) ? [j] : [])) } : f,

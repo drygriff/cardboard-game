@@ -27,6 +27,7 @@ try {
   assert.equal(await p.locator('.foldRow').count(), 0)
   await p.click('[data-cmd=undo]')
   await p.click('.steps [data-cmd=folds]')
+  await p.click('#foldDetails')
   const input = p.locator('[aria-label="Angle 1"]')
   await p.screenshot({ path: 'qa/before.png' })
   await input.fill('110')

@@ -28,7 +28,26 @@ export function validateMotion(d, check, validateAmmo) {
   const list = (a, n) => Array.isArray(a) && a.length <= n
   const title = (s) => typeof s === 'string' && s.length <= 36
   const index = (i) => Number.isInteger(i) && i >= 0 && i < d.paper.length
+  const optionalFlag = (b) => b == null || typeof b === 'boolean'
+  const aPoint = (p) => list(p, 2) && p.length === 2 && p.every((v) => small(v, 5000))
+  if (d.description != null) {
+    const s = d.description
+    check(
+      typeof s.text === 'string' &&
+        s.text.length <= 120 &&
+        title(s.kind) &&
+        [s.traits, s.unknown].every(
+          (words) => list(words, 60) && words.every((w) => typeof w === 'string' && w.length <= 120),
+        ) &&
+        Number.isInteger(s.loose) &&
+        s.loose >= 0 &&
+        s.loose < 24 &&
+        typeof s.skipped === 'boolean',
+    )
+  }
   for (const f of d.folds) {
+    check([f.role, f.manualRole].every((s) => s == null || title(s)))
+    check([f.priorPower, f.autoJoint, f.suggested].every(optionalFlag))
     check(f.group == null || title(f.group))
     check(f.pieces == null || (list(f.pieces, 24) && f.pieces.every(index)))
   }
@@ -43,6 +62,7 @@ export function validateMotion(d, check, validateAmmo) {
       'Check animation settings.',
     )
     check(list(c.frames, 48) && c.frames.length > 0, 'Use 1–48 poses per animation.')
+    check(optionalFlag(c.autoIdle) && optionalFlag(c.generated))
     check(c.ease == null || ['linear', 'smooth', 'hold'].includes(c.ease))
     if (c.times != null)
       check(
@@ -62,6 +82,14 @@ export function validateMotion(d, check, validateAmmo) {
   check(list(d.labels ?? [], 24), 'Use up to 24 labels.')
   for (const t of d.labels ?? []) {
     check(Object.hasOwn(labels, t.word) && typeof t.word === 'string' && index(t.piece))
+    check(optionalFlag(t.generated))
+    if (t.parts != null)
+      check(
+        typeof t.parts === 'object' &&
+          Object.keys(t.parts).length <= 16 &&
+          Object.entries(t.parts).every(([k, p]) => title(k) && p && index(p.piece) && aPoint(p.anchor)),
+      )
+    if (t.profile != null) check(['person', 'dog', 'creature'].includes(t.profile))
     if (t.anchor != null)
       check(list(t.anchor, 2) && t.anchor.length === 2 && t.anchor.every((n) => small(n, 5000)))
     if (t.word !== 'projectile')
@@ -157,7 +185,15 @@ export function withIdle(d, previous) {
       const name = clips.some((c) => c.name === 'Idle') ? 'Idle ' + (clips.length + 1) : 'Idle'
       clips.push(
         seedIdle(
-          { name, state: creature ? 'idle' : 'default', duration, loop: true, frames: [], times: [] },
+          {
+            name,
+            autoIdle: true,
+            state: creature ? 'idle' : 'default',
+            duration,
+            loop: true,
+            frames: [],
+            times: [],
+          },
           d.folds,
           ids,
         ),

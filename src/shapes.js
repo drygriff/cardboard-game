@@ -190,6 +190,7 @@ export function combine(d, saved) {
     folds.push({
       ...f,
       group: names.get(f.group),
+      autoJoint: undefined,
       a: move(f.a),
       b: move(f.b),
       pieces: f.pieces.map((i) => i + n),
@@ -205,6 +206,15 @@ export function combine(d, saved) {
       ...(d.labels ?? []),
       ...(add.labels ?? []).map((t) => ({
         ...t,
+        generated: undefined,
+        parts:
+          t.parts &&
+          Object.fromEntries(
+            Object.entries(t.parts).map(([name, p]) => [
+              name,
+              { ...p, piece: p.piece + n, anchor: move(p.anchor) },
+            ]),
+          ),
         piece: t.piece + n,
         anchor: t.anchor ? move(t.anchor) : undefined,
       })),
@@ -213,6 +223,7 @@ export function combine(d, saved) {
       ...(d.clips ?? []),
       ...(add.clips ?? []).map((c) => ({
         ...c,
+        generated: undefined,
         frames: c.frames.map((a) => [...d.folds.map(() => null), ...a]),
       })),
     ],

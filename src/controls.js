@@ -146,7 +146,7 @@ export function foldList(editor, rows) {
           ...f.hinge,
           [key]: v,
         }
-        return { ...f, hinge, angle: clamp(f.angle, hinge.min, hinge.max) }
+        return { ...f, autoJoint: undefined, hinge, angle: clamp(f.angle, hinge.min, hinge.max) }
       })
     }
     on.onclick = () => change('powered', true)

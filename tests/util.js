@@ -66,6 +66,7 @@ export async function make(p, name) {
     [600, 617],
   ])
   await p.click('.steps [data-cmd=folds]')
+  await p.click('#foldDetails')
   const angle = p.locator('#angles input[type=number]').first()
   await angle.fill('72')
   await angle.press('Enter')

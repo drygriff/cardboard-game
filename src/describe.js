@@ -1,0 +1,279 @@
+import { Matrix4 } from 'three'
+import { rig } from './assembly.js'
+import { compile, pack, unpack, clamp, sheet, rect, cut } from './pattern.js'
+import { tag, labels } from './motion.js'
+import { interpret, normalize } from './vocabulary.js'
+import { graph, findPanel, pointLabel, toolPoints, suggestCreases } from './features.js'
+import { anatomy, animateBody } from './anatomy.js'
+
+export function pellet() {
+  const d = sheet()
+  return {
+    ...d,
+    name: 'Paper pellet',
+    paper: cut(d.paper, rect(488, 368, 24, 24), 'keep'),
+    scale: 0.72,
+    labels: [{ word: 'projectile', piece: 0 }],
+  }
+}
+function payload(saved, spec) {
+  const choices = saved.filter((s) => !tag(s, 'launcher'))
+  const key = spec.payload?.replace(/s$/, '')
+  const named = key && choices.find((s) => normalize(s.name).replace(/s$/, '') === key)
+  return structuredClone(named ?? ((!key && choices.find((s) => tag(s, 'projectile'))) || pellet()))
+}
+function upright(d) {
+  // Rotate the entire assembly, including any user-positioned loose roots.
+  // Glue poses live in local frames and must stay unchanged.
+  const turn = new Matrix4().makeRotationX(Math.PI / 2)
+  const layout = d.layout?.map((a) =>
+    !a || a.glue
+      ? a
+      : { ...a, pose: pack(turn.clone().multiply(unpack(a.pose)).multiply(turn.clone().invert())) },
+  )
+  return { ...d, stand: true, layout }
+}
+function prepare(d, spec, options) {
+  const traits = spec.traits
+  const scale = traits.includes('tiny') ? 0.48 : traits.includes('huge') ? 1.6 : d.scale
+  let next = {
+    ...d,
+    scale,
+    name:
+      d.name === 'Untitled' || d.name === d.description?.text.slice(0, 36) ? spec.text.slice(0, 36) : d.name,
+    labels: (d.labels ?? []).filter((t) => !t.generated),
+    clips: (d.clips ?? []).filter(
+      (c) => !c.generated && !(spec.words.includes('creature') && c.autoIdle && !traits.includes('still')),
+    ),
+    folds: d.folds.map((f, i) => {
+      const manualRole = options.roles?.[i] ?? f.manualRole
+      if (!f.autoJoint) return { ...f, manualRole }
+      const custom = d.clips?.some(
+        (c) => !c.generated && !c.autoIdle && c.frames.some((row) => row[i] != null),
+      )
+      const hinge = custom
+        ? f.hinge
+        : f.priorPower == null
+          ? undefined
+          : { ...f.hinge, powered: f.priorPower }
+      return { ...f, hinge, role: undefined, autoJoint: undefined, priorPower: undefined, manualRole }
+    }),
+  }
+  const initial = graph(compile(next))
+  if (
+    !next.stand &&
+    initial.size.y < 0.18 * Math.max(initial.size.x, initial.size.z) &&
+    ['person', 'dog', 'gun', 'launcher', 'tool', 'creature'].includes(spec.kind)
+  )
+    next = upright(next)
+  if (options.suggest) next = suggestCreases(next, spec.kind)
+  return next
+}
+export function describe(d, text, saved = [], options = {}) {
+  const spec = interpret(text)
+  const { kind, traits, words } = spec
+  let next = prepare(d, spec, options)
+  const m = compile(next)
+  const previous = tag(d, 'creature')
+  const marks =
+    options.parts ??
+    Object.fromEntries(
+      Object.entries(previous?.profile === kind ? (previous.parts ?? {}) : {}).filter(([, p]) => p.manual),
+    )
+  const g = graph(m, marks.torso && findPanel(m, marks.torso))
+  const rate = traits.includes('fast') ? 1.55 : traits.includes('slow') ? 0.6 : 1
+  const creature = words.includes('creature')
+  let plan,
+    skipped = false
+  if (creature) {
+    plan = anatomy(g, next, kind, marks)
+    if (!traits.includes('still')) {
+      const animated = animateBody(next, plan, kind, rate)
+      // A closed rigid shell can have valid creases that cannot become
+      // independent physics joints. Keep the rest of the rig usable.
+      try {
+        rig(animated)
+        next = animated
+      } catch {
+        const roles = new Map()
+        for (const [i, role] of plan.roles) {
+          roles.set(i, role)
+          try {
+            rig(animateBody(next, { ...plan, roles }, kind, rate))
+          } catch {
+            roles.delete(i)
+            skipped = true
+          }
+        }
+        next = animateBody(next, { ...plan, roles }, kind, rate)
+      }
+      skipped ||= [...plan.roles].some(([i, r]) => r !== 'fixed' && !next.folds[i].hinge?.powered)
+    }
+  } else if (spec.machine && !traits.includes('still')) {
+    let slots = 24 - next.folds.filter((f) => f.hinge).length
+    for (const i of g.bridges) {
+      const f = next.folds[i]
+      if (!f.hinge && !slots) continue
+      const hinge = f.hinge ?? { min: Math.min(f.angle, -65), max: Math.max(f.angle, 65) }
+      const folds = next.folds.slice()
+      folds[i] = { ...f, hinge: { ...hinge, powered: true }, autoJoint: true, priorPower: f.hinge?.powered }
+      try {
+        rig({ ...next, folds })
+        next = { ...next, folds }
+        if (!f.hinge) slots--
+      } catch {
+        skipped = true
+      }
+    }
+    const frames = ['min', 'max'].map((k) => next.folds.map((f) => (f.autoJoint ? f.hinge[k] : null)))
+    if (
+      frames[0].some((v) => v != null) &&
+      !next.clips.some((c) => c.state === 'default') &&
+      next.clips.length < 32
+    )
+      next.clips.push({
+        name: 'Idle',
+        state: 'default',
+        duration: 2 / rate,
+        loop: true,
+        frames,
+        ease: 'smooth',
+        generated: true,
+      })
+  }
+  const model = rig(next)
+  const tools = words.some((w) => w === 'launcher' || w === 'holdable') ? toolPoints(g, model, kind) : {}
+  for (const word of words) {
+    const existing = tag(next, word)
+    const t = { word, piece: g.panels[0].piece, ...structuredClone(labels[word].defaults), generated: true }
+    if (word === 'creature') {
+      Object.assign(t, pointLabel(g, model, plan.head, plan.forward), {
+        speed: (kind === 'dog' ? 4 : 3) * rate,
+        jump: traits.includes('jumping') ? 8 : 5,
+        ik: true,
+        parts: plan.parts,
+        profile: kind,
+      })
+    }
+    if (tools[word]) Object.assign(t, tools[word])
+    if (word === 'launcher') {
+      t.ammo = options.ammo ?? payload(saved, spec)
+      t.cooldown = traits.includes('automatic') ? 0.2 : 0.6
+      t.speed = clamp(9 * rate, 1, 25)
+    }
+    if (existing) {
+      // A hand-edited label keeps its points and settings.
+      if (word === 'creature')
+        next.labels[next.labels.indexOf(existing)] = {
+          ...existing,
+          parts: t.parts,
+          profile: kind,
+          ...(options.parts?.head?.manual ? { piece: t.piece, point: t.point, anchor: t.anchor } : {}),
+        }
+      continue
+    }
+    next.labels.push(t)
+  }
+  next.description = { text: spec.text, kind, traits, unknown: spec.unknown, loose: g.loose, skipped }
+  compile(next)
+  return next
+}
+export function examplesForDescription(kind) {
+  const d = sheet()
+  const person = kind === 'person'
+  const outline = person
+    ? [
+        [450, 105],
+        [550, 105],
+        [550, 200],
+        [530, 200],
+        [530, 220],
+        [750, 220],
+        [750, 282],
+        [577, 282],
+        [577, 427],
+        [566, 427],
+        [566, 651],
+        [510, 651],
+        [510, 427],
+        [490, 427],
+        [490, 651],
+        [434, 651],
+        [434, 427],
+        [423, 427],
+        [423, 282],
+        [250, 282],
+        [250, 220],
+        [470, 220],
+        [470, 200],
+        [450, 200],
+      ]
+    : [
+        [255, 220],
+        [320, 302],
+        [637, 302],
+        [637, 166],
+        [695, 208],
+        [749, 208],
+        [749, 255],
+        [810, 255],
+        [810, 315],
+        [706, 335],
+        [706, 559],
+        [638, 559],
+        [638, 423],
+        [354, 423],
+        [354, 559],
+        [291, 559],
+        [291, 346],
+        [225, 260],
+      ]
+  const strokes = person
+    ? [
+        [445, 209, 550, 209],
+        [419, 210, 419, 300],
+        [318, 210, 318, 300],
+        [581, 210, 581, 300],
+        [682, 210, 682, 300],
+        [420, 433, 497, 433],
+        [420, 540, 497, 540],
+        [504, 433, 580, 433],
+        [504, 540, 580, 540],
+      ]
+    : [
+        [292, 431, 360, 431],
+        [279, 488, 360, 488],
+        [633, 431, 720, 431],
+        [633, 488, 720, 488],
+        [634, 297, 765, 297],
+        [285, 322, 320, 290],
+      ]
+  return {
+    ...d,
+    name: person ? 'Paper pal' : 'Patch',
+    stand: true,
+    paper: cut(
+      [
+        [
+          [
+            [100, 50],
+            [900, 50],
+            [900, 700],
+            [100, 700],
+            [100, 50],
+          ],
+        ],
+      ],
+      outline,
+      'keep',
+    ),
+    folds: strokes.map(([x, y, u, v]) => ({ a: [x, y], b: [u, v], angle: 0 })),
+    ink: (person
+      ? [
+          [478, 153],
+          [522, 153],
+        ]
+      : [[720, 234]]
+    ).map((p) => ({ p: [p, [p[0], p[1] + 4]], w: 14, c: '#382416' })),
+  }
+}

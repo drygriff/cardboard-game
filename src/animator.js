@@ -48,6 +48,7 @@ export class Animator {
   }
   saveClip(c, adjust = false) {
     const e = this.e
+    c = { ...c, generated: undefined, autoIdle: undefined }
     const clips = e.d.clips.map((v, i) => (i === this.index ? c : v))
     if (adjust) e.adjust({ ...e.d, clips })
     else e.commit({ ...e.d, clips })
@@ -61,7 +62,13 @@ export class Animator {
       start[i] == null ? null : f.angle < (f.hinge.min + f.hinge.max) / 2 ? f.hinge.max : f.hinge.min,
     )
     const c = copy
-      ? { ...structuredClone(this.clip), name: this.clip.name.slice(0, 30) + ' copy', state: 'manual' }
+      ? {
+          ...structuredClone(this.clip),
+          generated: undefined,
+          autoIdle: undefined,
+          name: this.clip.name.slice(0, 30) + ' copy',
+          state: 'manual',
+        }
       : {
           name: 'Animation ' + (clips.length + 1),
           state: clips.length ? 'manual' : 'default',
@@ -143,7 +150,7 @@ export class Animator {
       ${channels
         .map(
           (i) => `<div class="channel" data-channel="${i}">
-      <button class="plain channelName" data-select="${i}"><b>${i + 1}</b> ${esc(d.folds[i].group || 'Fold ' + (i + 1))}</button>
+      <button class="plain channelName" data-select="${i}"><b>${i + 1}</b> ${esc(d.folds[i].role || d.folds[i].group || 'Fold ' + (i + 1))}</button>
       <input aria-label="Pose angle ${i + 1}" type="number" min="${d.folds[i].hinge.min}" max="${d.folds[i].hinge.max}" step="any">°
       <button class="plain toggleKey" title="Add or remove key" aria-label="Key fold ${i + 1}">${icon('key')}</button></div>`,
         )
@@ -355,7 +362,10 @@ export class Animator {
       const get = (sel) => card.querySelector(sel)
       const update = (change) => {
         this.open = i
-        e.commit({ ...e.d, labels: e.d.labels.map((t, j) => (i === j ? { ...t, ...change } : t)) })
+        e.commit({
+          ...e.d,
+          labels: e.d.labels.map((t, j) => (i === j ? { ...t, generated: undefined, ...change } : t)),
+        })
       }
       if (get('[data-first]'))
         get('[data-first]').onclick = () => {

@@ -11,6 +11,7 @@ try {
   assert.equal(await p.inputValue('#title'), 'Little cottage')
   await p.screenshot({ path: 'qa/cottage.png' })
   await p.click('.steps [data-cmd=folds]')
+  await p.click('#foldDetails')
   assert.equal(await p.locator('.foldRow').count(), 6)
   await p.fill('[aria-label="Angle 6"]', '65')
   await p.keyboard.press('Enter')

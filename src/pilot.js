@@ -108,6 +108,9 @@ export class Pilot {
     const q = orientation(item.model, this.root, root.quaternion)
     const eye = new Vector3(...this.t.point).applyQuaternion(q).add(root.position)
     for (const { mesh } of item.parts) mesh.visible = !this.first
+    // Keep first person at the picked head. Frame the body in third person.
+    if (!this.first && this.t.parts?.torso)
+      eye.lerp(item.parts[partFor(item.model, this.t.parts.torso)].mesh.position, 0.88)
     camera.position.copy(eye)
     camera.quaternion.setFromEuler(new Euler(this.pitch - (this.first ? 0 : 0.25), this.yaw, 0, 'YXZ'))
     if (!this.first) {

@@ -1,15 +1,16 @@
 import { Euler, Matrix4, Vector3 } from 'three'
 import { clamp } from './pattern.js'
-import { changeLimit } from './joints.js'
+import { changeLimit, toggleSelection } from './joints.js'
 import { setLayout, transformPiece, attach } from './assembly.js'
 
 import { $, icon, toast } from './icons.js'
 const rad = Math.PI / 180
 export const smartButton = (mode) =>
   `<button class="plain smart" id="smart${mode}" data-cmd="smart" title="Smart snapping">${icon('smart')} Smart snap</button>`
-export const foldTools = () => `<div class="foldTop">${smartButton('Fold')}
-<div class="choices" id="foldMode"><button class="plain" data-cmd="bend">Folds</button><button class="plain" data-cmd="arrange">Arrange & glue</button></div></div>
-<div id="assembly" hidden></div>`
+export const foldTools = () => `<div id="foldBar">
+<div class="choices" id="foldMode"><button class="plain" data-cmd="bend">Bend</button><button class="plain" data-cmd="arrange">Arrange & glue</button></div>
+${smartButton('Fold')}<button class="plain" id="standQuick">Upright</button>
+<button id="foldDetails" class="plain" aria-pressed="false">${icon('settings')} Details</button></div>`
 export function hingeUI(f, i) {
   const h = f.hinge
   const n = i + 1
@@ -37,13 +38,7 @@ export function wireHinge(e, row, i) {
     } else
       el.onchange = () => {
         const scroll = $('.properties').scrollTop
-        const folds = e.d.folds.map((f, j) => {
-          if (!e.joints.has(j)) return f
-          const hinge = f.hinge ?? { min: Math.min(f.angle, -90), max: Math.max(90, f.angle), powered: false }
-          if (field === 'enabled') return { ...f, hinge: el.checked ? hinge : null }
-          return { ...f, hinge: { ...hinge, powered: el.checked } }
-        })
-        if (!e.commit({ ...e.d, folds })) e.refresh()
+        toggleSelection(e, field, el.checked)
         $('.properties').scrollTop = scroll
       }
   }
@@ -52,6 +47,9 @@ export function configureMode(e) {
   e.piece = clamp(e.piece || 0, 0, e.d.paper.length - 1)
   if (e.d.paper.length < 2) e.arranging = false
   $('#foldMode').hidden = e.d.paper.length < 2
+  $('#standQuick').classList.toggle('active', e.d.stand)
+  $('#standQuick').setAttribute('aria-pressed', e.d.stand)
+  $('#arrangeBar').hidden = !e.arranging || !e.folded
   $('#assembly').hidden = !e.arranging
   $('#angleOptions').hidden = e.arranging
   for (const name of ['bend', 'arrange'])
@@ -70,7 +68,9 @@ export function configureMode(e) {
       ? 'Click the receiving face · Esc to cancel'
       : e.arranging
         ? 'Drag to move · Shift for height · Right drag to orbit'
-        : 'Drag a flap to bend · Shift-click to select · Right drag to orbit'
+        : !e.d.folds.length
+          ? 'No creases needed for a rigid object · Continue to Describe'
+          : 'Drag a flap to bend · Shift-click to select · Right drag to orbit'
   if (e.arranging) arrangePanel(e)
 }
 const coords = (v) => v.toArray().map((n) => +n.toFixed(2))
@@ -141,6 +141,26 @@ function arrangePanel(e) {
     configureMode(e)
     e.render()
   }
+  const bar = $('#arrangeBar')
+  bar.innerHTML =
+    '<strong>Piece ' +
+    (i + 1) +
+    '</strong>' +
+    (bond
+      ? '<button data-proxy="unglue">Unglue</button>'
+      : '<button class="plain" data-proxy="turn">Turn 15°</button><button data-proxy="glue">' +
+        $('#glue').textContent +
+        '</button><button data-proxy="stack">' +
+        $('#stack').textContent +
+        '</button>')
+  for (const btn of bar.querySelectorAll('button'))
+    btn.onclick = () => {
+      if (btn.dataset.proxy === 'turn') {
+        const field = $('[data-pose=rotation][data-axis="1"]')
+        field.value = +field.value + 15
+        field.onchange()
+      } else $('#' + btn.dataset.proxy).click()
+    }
   if (bond) {
     $('#unglue').onclick = () => e.commit(transformPiece(e.d, i, e.model.pieces[i].matrix))
     return

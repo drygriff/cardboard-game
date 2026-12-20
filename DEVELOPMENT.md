@@ -27,6 +27,8 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging, library and placement. |
 | `animator.js`, `timeline.js`, `keyframes.js` | Clip and label editing, timeline gestures, interpolation and retiming. |
 | `preview.js`, `joints.js` | Fixed camera reference, flap dragging, joint selection, projected hinge arcs and point picking. |
+| `vocabulary.js`, `describe.js`, `describe-ui.js` | Expand words to behaviour, apply a single undoable edit, preview and correct the answer. |
+| `features.js`, `anatomy.js` | Infer geometry, body parts and joint roles. Generate editable motion and suggest optional creases. |
 | `motion.js`, `creatures.js` | Label vocabulary and validation, migration of speed-based saves, motor targets, locomotion, grip and ground correction. |
 | `world.js` | Host-owned Rapier table, ownership, action validation, undo, projectile spawning and snapshot construction. |
 | `main.js`, `net.js`, `pilot.js`, `view.js` | UI actions and room protocol, client input, camera and rendering. |
@@ -45,6 +47,15 @@ Version 1 designs are plain serializable objects. `cardboard.designs` stores a l
 - Default clips run on the shared object clock. Creature idle clips supply a baseline. A more specific state or a manually selected clip writes its own channels over the baseline. Later clips for the same state win on overlapping channels. State changes blend over 180 ms. The physics solver applies the targets within hinge limits. Walking also checks the lowest surface of every connected body against the mat. Optional IK adjusts terminal chains near contact.
 - Labels bind to a piece and optionally a panel via an interior point. XYZ offsets are relative to a rigid body's starting centre in table units. Yaw and pitch are degrees. A launcher embeds one validated design snapshot. A payload cannot contain a launcher. The first label of each kind controls the combined design.
 - `combine` clones the inserted design, translates and scales its cutting pattern and ink, transforms layout and glue frames, disambiguates group names, offsets indices and pads channels. Imported copies have no link to the library. Combined designs share one thickness and global scale.
+
+### Extending Describe
+
+- Add nouns, aliases and parent links in `families` in `vocabulary.js`. The resolver follows parents and extra labels on submission. A specific word such as beetle resolves through bug to creature. Add special behaviour only where the type needs it. Save the resolved result. Loading or joining a room must never re-parse a description.
+- `graph` builds a component of connected panels, including rigid folds and glue links. The largest component supplies the initial body. A picked torso can change it. World-space outline samples support axis estimation and regional searches. A cutout and its neighbouring loose scraps share a document but move independently. Only select hinges that can move without closing a circuit. Validate the result with `rig`.
+- For creatures, trace routes from the torso to the extremities. Nearby creases can form one anatomical joint. Motion amplitudes account for the edge direction, number of axes and hinge limits. The camera follows the head, the upright controller uses the torso, and a detected hand can hold a tool. Ground correction keeps powered chains aligned about their pivots when walking with IK.
+- A face assignment stores a piece number and an interior sheet coordinate. Remap both on recut and import. The correction UI writes `manualRole` on the fold, so deleting other folds cannot shift the assignment. The accepted design stores ordinary labels, hinges and sparse clips. Edited clips and labels lose their generated flag. Preserve authored work on the next description.
+- Automatic joint recognition works on existing creases. Suggestions are a separate pass for near-flat single outlines. It checks for persistent gaps and thin extensions in parallel cross-sections, skips nearby drawn creases and validates the candidate topology. The preview does not change the saved pattern. Only Add creases commits extra strokes.
+- Run `node --test tests/description.test.js` to exercise inference and runtime physics, then rebuild and run `node tests/describe.js` for a browser walkthrough. Include asymmetric, glued and volumetric shapes when adding profiles.
 
 ### Editing and playback
 

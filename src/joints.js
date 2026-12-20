@@ -14,8 +14,23 @@ export const jointUI = `<svg id="jointMap" aria-label="Joint handles"></svg>
 <button class="plain" id="oneJoint" title="Keep only the active joint">Solo</button></section>
 <section id="dial" hidden><strong></strong>
 ${field('min', 'Min', -180, 179)}${field('angle', 'Angle', -180, 180)}${field('max', 'Max', -179, 180)}
-<button id="enableJoint" class="plain">+ Hinge</button></section>`
+<button id="enableJoint" class="plain">${icon('joint')} Hinge</button><button id="powerJoint" class="plain">${icon('powered')} Power</button></section>`
 
+function checked(e, key) {
+  return [...e.joints].every((i) => (key === 'enabled' ? e.d.folds[i].hinge : e.d.folds[i].hinge?.powered))
+}
+export function toggleSelection(e, key, on = !checked(e, key)) {
+  const folds = e.d.folds.map((f, i) => {
+    if (!e.joints.has(i)) return f
+    const hinge = f.hinge ?? { min: Math.min(f.angle, -90), max: Math.max(90, f.angle), powered: false }
+    return {
+      ...f,
+      autoJoint: undefined,
+      hinge: key === 'enabled' ? (on ? hinge : null) : { ...hinge, powered: on },
+    }
+  })
+  if (!e.commit({ ...e.d, folds })) e.refresh()
+}
 export function wireScene(e) {
   $('#showJoints').onclick = () => {
     e.showJoints = !e.showJoints
@@ -30,15 +45,8 @@ export function wireScene(e) {
     e.chooseJoint(e.active, false, true)
   }
   $('#oneJoint').onclick = () => e.chooseJoint(e.active)
-  $('#enableJoint').onclick = () =>
-    e.commit({
-      ...e.d,
-      folds: e.d.folds.map((f, i) =>
-        !e.joints.has(i) || f.hinge
-          ? f
-          : { ...f, hinge: { min: Math.min(-90, f.angle), max: Math.max(90, f.angle), powered: false } },
-      ),
-    })
+  $('#enableJoint').onclick = () => toggleSelection(e, 'enabled')
+  $('#powerJoint').onclick = () => toggleSelection(e, 'powered')
   for (const input of document.querySelectorAll('[data-dial]')) {
     input.oninput = () => {
       if (!Number.isFinite(input.valueAsNumber)) return
@@ -89,7 +97,7 @@ export function changeLimit(e, key, v) {
     if (!e.joints.has(i) || !f.hinge) return f
     const h = { ...f.hinge }
     h[key] = key === 'min' ? clamp(v, -180, h.max - 1) : clamp(v, h.min + 1, 180)
-    return { ...f, hinge: h, angle: clamp(f.angle, h.min, h.max) }
+    return { ...f, autoJoint: undefined, hinge: h, angle: clamp(f.angle, h.min, h.max) }
   })
   e.adjust({ ...e.d, folds })
 }
@@ -138,6 +146,7 @@ export function drawJoints(preview, w, h) {
   const enabled =
     e.folded &&
     !e.labelling &&
+    !e.describing &&
     !e.arranging &&
     (!e.animating || !!e.animator.clip) &&
     e.available().length > 0
@@ -157,7 +166,16 @@ export function drawJoints(preview, w, h) {
   if (!show) return
   const f = e.d.folds[e.active]
   $('#dial strong').textContent = e.joints.size > 1 ? e.joints.size + ' selected' : 'Fold ' + (e.active + 1)
-  $('#enableJoint').hidden = !!f.hinge
+  for (const [id, key] of [
+    ['enableJoint', 'enabled'],
+    ['powerJoint', 'powered'],
+  ]) {
+    const el = $('#' + id),
+      on = checked(e, key)
+    el.hidden = e.animating
+    el.classList.toggle('active', on)
+    el.setAttribute('aria-pressed', on)
+  }
   for (const input of document.querySelectorAll('[data-dial]')) {
     const k = input.dataset.dial
     input.parentElement.hidden = k !== 'angle' && !f.hinge

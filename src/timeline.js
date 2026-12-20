@@ -1,3 +1,4 @@
+import { escapeText as esc } from './controls.js'
 import { $, icon, toast } from './icons.js'
 import { timesOf, fraction, atTime, moveKey, insertKey, deleteKeys } from './keyframes.js'
 import { clamp } from './pattern.js'
@@ -106,7 +107,7 @@ export class Timeline {
       this.a.channels
         .map(
           (i) =>
-            `<div class="timeRow" data-lane="${i}"><button data-track="${i}"><b>${i + 1}</b> Fold ${i + 1}</button><div class="laneBar">${keys(i)}</div></div>`,
+            `<div class="timeRow" data-lane="${i}"><button data-track="${i}"><b>${i + 1}</b> <span>${esc(this.e.d.folds[i].role || 'Fold ' + (i + 1))}</span></button><div class="laneBar">${keys(i)}</div></div>`,
         )
         .join('') +
       '<div class="needleBox"><div class="needle"></div></div>'

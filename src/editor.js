@@ -9,6 +9,8 @@ import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, com
 import { walker } from './examples.js'
 import { timelineUI } from './timeline.js'
 import { jointUI, wireScene, changeAngle } from './joints.js'
+import { Description, describeUI } from './describe-ui.js'
+import { examplesForDescription } from './describe.js'
 import { Animator } from './animator.js'
 import { regular, combine } from './shapes.js'
 import { filterFolds, withIdle } from './motion.js'
@@ -62,7 +64,8 @@ const html = `
 <div class="editorTop between">
  <div class="row">${button('exit', 'Close editor', 'close')}<input id="title" maxlength="36" aria-label="Design name" autocapitalize="sentences">
  ${button('undo', 'Undo (Ctrl Z)', 'undo')}${button('redo', 'Redo (Ctrl Y)', 'redo')}</div>
- <div class="steps row"><button class="plain active" data-cmd="pattern">${icon('cut')} Cut & draw</button><button class="plain" data-cmd="folds">${icon('box')} Fold <small></small></button><button class="plain" data-cmd="animate">${icon('animate')} Animate</button><button class="plain" data-cmd="labels">${icon('tags')} Labels</button></div>
+ <div class="steps row"><button class="plain active" data-cmd="pattern">${icon('cut')} Cut</button><button class="plain" data-cmd="folds">${icon('box')} Fold <small></small></button><button class="plain" data-cmd="describe">${icon('tags')} Describe</button>
+ <details id="advanced"><summary>Advanced ${icon('down')}</summary><nav><button class="plain" data-cmd="animate">${icon('animate')} Animate</button><button class="plain" data-cmd="labels">${icon('tags')} Labels</button></nav></details></div>
  <div class="row">${button('new', 'New sheet', 'new')}${button('load', 'Saved designs', 'folder')}${button('save', 'Save to this browser', 'save')}<button class="primary" id="place" data-cmd="place">Place object</button></div>
 </div>
 <div class="work">
@@ -83,7 +86,8 @@ const html = `
  <div class="flat"><canvas id="pattern" aria-label="Cutting area"></canvas>
  <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button><select id="gridKind" aria-label="Grid shape" title="Grid shape"><option value="square">Square</option><option value="triangle">Triangular</option><option value="hex">Hexagonal</option></select></div>
  <div class="hint"></div>${smartButton('Cut')}</div>
- <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas>${jointUI}<div id="previewHint">Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
+ ${foldTools()}
+ <div class="preview"><svg id="guideMap"></svg><section id="arrangeBar" hidden></section><canvas id="preview" aria-label="Fold preview"></canvas>${jointUI}<div id="previewHint">Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
  ${timelineUI}
  <aside class="properties">
  <section id="cutOptions">
@@ -105,7 +109,7 @@ const html = `
  <button class="primary" data-cmd="finish" hidden>Close polygon</button>
  <button class="plain" data-cmd="folds">Adjust folds ${icon('arrow')}</button>
  </section>
- ${foldTools()}<section id="angleOptions">
+ ${describeUI}<div id="assembly" hidden></div><section id="angleOptions">
  <div class="between"><h3>Joints</h3><button class="plain" data-cmd="flatten">Flatten</button></div>
  <div id="angles"></div>
  <button data-cmd="another" class="plain">${icon('plus')} Draw crease</button>
@@ -119,7 +123,7 @@ const html = `
  </section>
  </aside>
 </div>
-<div id="library" class="paper" hidden><div class="between"><h2>Saved designs</h2>${button('dismiss', 'Close', 'close')}</div><section></section><button id="walker" class="plain">${icon('animate')} Try Skitter · creature example</button></div>
+<div id="library" class="paper" hidden><div class="between"><h2>Saved designs</h2>${button('dismiss', 'Close', 'close')}</div><section></section><div id="samples"><button class="plain" data-example="person">${icon('users')} Paper pal</button><button class="plain" data-example="dog">${icon('grab')} Patch the pup</button></div><button id="walker" class="plain">${icon('animate')} Try Skitter · creature example</button></div>
 `
 function trace(c, points, close = false) {
   c.beginPath()
@@ -155,6 +159,16 @@ export class Editor {
     this.showJoints = true
     wireScene(this)
     this.animator = new Animator(this)
+    this.description = new Description(this)
+    stage.addEventListener('pointerdown', (ev) => {
+      if (!ev.target.closest('#advanced')) $('#advanced').open = false
+    })
+    $('#foldDetails').onclick = () => {
+      const on = stage.classList.toggle('inspecting')
+      $('#foldDetails').classList.toggle('active', on)
+      $('#foldDetails').setAttribute('aria-pressed', on)
+    }
+    $('#standQuick').onclick = () => this.commit({ ...this.d, stand: !this.d.stand })
     this.strip = new StripTool(this)
     scrubNumbers(stage, this)
     $('#sides').onchange = (e) => (e.target.value = clamp(Math.round(+e.target.value), 3, 64))
@@ -202,6 +216,9 @@ export class Editor {
   show(item) {
     this.animator.reset()
     this.open = true
+    stage.classList.remove('inspecting')
+    $('#foldDetails').classList.remove('active')
+    $('#foldDetails').setAttribute('aria-pressed', false)
     this.id = item?.id
     this.d = withIdle(structuredClone(item?.d || this.draft || sheet()))
     this.strip.reset()
@@ -231,6 +248,7 @@ export class Editor {
   close(placed = false) {
     if (!this.id) this.draft = placed ? null : this.d
     this.animator.reset()
+    this.description.stop()
     this.open = false
     stage.hidden = true
     $('#hud').hidden = false
@@ -280,7 +298,17 @@ export class Editor {
   changeAngle(i, value, snap) {
     changeAngle(this, i, value, snap)
   }
-  tab(folded, animate = false, labels = false) {
+  tab(folded, animate = false, labels = false, describe = false) {
+    this.description.stop()
+    this.describing = describe
+    $('#advanced').open = false
+    $('#advanced summary').classList.toggle('active', labels || animate)
+    $('#advanced summary').firstChild.textContent = labels ? 'Labels ' : animate ? 'Animate ' : 'Advanced '
+    stage.classList.toggle('describing', describe)
+    stage.classList.toggle('bending', folded && !animate && !labels && !describe)
+    $('#description').hidden = !describe
+    $s('.steps [data-cmd=describe]').classList.toggle('active', describe)
+    if (describe) this.arranging = false
     this.labelling = labels
     stage.classList.toggle('labelling', labels)
     $('#timeline').hidden = true
@@ -296,12 +324,12 @@ export class Editor {
     this.cancel()
     this.animator.picking = null
     this.glueMode = null
-    if (!labels && !animate && folded && !this.folded)
+    if (!labels && !animate && !describe && folded && !this.folded)
       this.arranging = this.d.paper.length > 1 && !this.d.folds.length
     this.folded = folded
     stage.classList.toggle('folded', folded)
     $s('.steps [data-cmd="pattern"]').classList.toggle('active', !folded)
-    $s('.steps [data-cmd="folds"]').classList.toggle('active', folded && !animate && !labels)
+    $s('.steps [data-cmd="folds"]').classList.toggle('active', folded && !animate && !labels && !describe)
     this.refresh()
   }
   options() {
@@ -376,6 +404,7 @@ export class Editor {
       if (!this.joints.has(this.active)) this.joints = new Set([this.active])
     }
     this.options()
+    if (this.describing) this.description.refresh()
     if (this.animating || this.labelling) {
       $('#previewHint').textContent = this.labelling
         ? 'Drag to orbit · Scroll to zoom'
@@ -431,6 +460,7 @@ export class Editor {
   }
   render() {
     this.draw()
+    if (this.describing) return this.description.render()
     if (this.animating || this.labelling) return this.animator.preview()
     this.preview.show(this.d, this.model, this.folded ? -1 : this.tool === 'fold' ? this.active : -1)
   }
@@ -877,6 +907,7 @@ export class Editor {
       return
     }
     if (e.key === 'Escape') {
+      if (this.describing && this.description.cancel()) return
       if (this.animator.picking) return this.refresh()
       if (this.glueMode) {
         this.glueMode = null
@@ -919,7 +950,18 @@ export class Editor {
       return
     }
     const i = Number(btn.closest('.foldRow')?.dataset.fold)
+    if (
+      this.describing &&
+      ['save', 'place', 'copy', 'animate', 'labels'].includes(cmd) &&
+      !this.description.flush()
+    )
+      return
     switch (cmd) {
+      case 'describe':
+        this.tab(true, false, false, true)
+        $('#answer').focus()
+        $('#answer').select()
+        break
       case 'smart':
         if (this.folded) this.foldSnap = !this.foldSnap
         else this.cutSnap = !this.cutSnap
@@ -1047,6 +1089,21 @@ export class Editor {
     const list = this.saved(),
       section = $s('#library section')
     $('#library').hidden = false
+    for (const b of stage.querySelectorAll('[data-example]'))
+      b.onclick = () => {
+        this.cancel()
+        this.animator.reset()
+        if (this.commit(examplesForDescription(b.dataset.example))) {
+          this.mode = 'cut'
+          this.preview.reset()
+          this.preview.pitch = 0.2
+          this.fit()
+          this.tab(true, false, false, true)
+          $('#library').hidden = true
+          $('#answer').value = b.dataset.example
+          $('#answer').select()
+        }
+      }
     $('#walker').onclick = () => {
       this.cancel()
       this.animator.reset()
