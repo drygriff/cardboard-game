@@ -50,6 +50,7 @@ test('only the holder can turn the body and undo is scoped to the deleting playe
     assert.throws(() => t.act('b', move))
     assert.deepEqual(t.frame()[5].slice(4, 8), before.slice(4, 8))
     t.act('a', move)
+    t.step()
     assert.notDeepEqual(t.frame()[5].slice(4, 8), before.slice(4, 8))
     t.act('a', { type: 'pin', id })
     const pose = t.frame()[5].slice(1)

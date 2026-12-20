@@ -1,0 +1,138 @@
+import { Box3, Quaternion, Vector3 } from 'three'
+import { compile, inside, pack } from './pattern.js'
+
+export const midpoint = (h) => (h.min + h.max) / 2
+export function bounds(panels, thickness = 0) {
+  const box = new Box3()
+  for (const p of panels)
+    for (const v of p.xyz) {
+      box.expandByPoint(v.clone().addScaledVector(p.normal, thickness / 2))
+      box.expandByPoint(v.clone().addScaledVector(p.normal, -thickness / 2))
+    }
+  return box
+}
+
+// Rapier uses the same local axis on both sides of a revolute joint.
+// Build local shapes at the midpoint of each allowed arc, then pose each
+// body at the edited angle. This also handles arcs crossing the ±180° seam.
+export function rig(d) {
+  const initial = compile(d)
+  const rest = d.folds.some((f) => f.hinge)
+    ? compile({ ...d, folds: d.folds.map((f) => (f.hinge ? { ...f, angle: midpoint(f.hinge) } : f)) })
+    : initial
+  const { panels, hinges, links, scale, thickness } = rest
+  const set = new Map(panels.map((p) => [p, p]))
+  const root = (p) => (set.get(p) === p ? p : root(set.get(p)))
+  const merge = (a, b) => set.set(root(a), root(b))
+  for (const [i, seams] of hinges.entries()) if (!d.folds[i].hinge) for (const { p, q } of seams) merge(p, q)
+  for (const [p, q] of links) merge(p, q)
+  const groups = []
+  const ids = new Map()
+  for (const p of panels) {
+    if (!ids.has(root(p))) {
+      ids.set(root(p), groups.length)
+      groups.push({ panels: [], thickness })
+    }
+    p.block = ids.get(root(p))
+    groups[p.block].panels.push(p)
+  }
+  const joints = []
+  for (const [i, seams] of hinges.entries()) {
+    const { hinge, angle } = d.folds[i]
+    if (!hinge) continue
+    const seen = new Set()
+    for (const { p, q, side, line } of seams) {
+      const a = p.block,
+        b = q.block
+      if (a === b) throw Error('This hinge is locked by another fold. Cut a slit to free the flap.')
+      const pair = [Math.min(a, b), Math.max(a, b)].join(',')
+      if (seen.has(pair)) continue
+      seen.add(pair)
+      const axis = line[1].clone().sub(line[0]).normalize().multiplyScalar(side)
+      joints.push({ a, b, axis, anchor: line[0], i, hinge, angle })
+    }
+  }
+  // Multiple independent axes in a closed loop would over-constrain the solver.
+  for (const { a, b } of joints) {
+    const p = groups[a].panels[0],
+      q = groups[b].panels[0]
+    if (root(p) === root(q)) throw Error('These hinges form a closed loop. Cut a slit to free a flap.')
+    merge(p, q)
+  }
+  for (const g of groups) {
+    const first = g.panels[0],
+      start = initial.panels[panels.indexOf(first)]
+    const box = bounds(g.panels, thickness)
+    const center = box.getCenter(new Vector3())
+    g.center = center
+    g.size = box.getSize(new Vector3())
+    const m = start.m.clone().multiply(first.m.clone().invert())
+    g.rotation = new Quaternion().setFromRotationMatrix(m).normalize()
+    g.position = center
+      .clone()
+      .add(rest.center)
+      .divideScalar(scale)
+      .applyMatrix4(m)
+      .multiplyScalar(scale)
+      .sub(initial.center)
+    g.panels = g.panels.map((p) => ({ ...p, xyz: p.xyz.map((v) => v.clone().sub(center)) }))
+  }
+  return { groups, joints, size: initial.size }
+}
+
+export function setLayout(d, i, entry) {
+  const layout = d.layout?.slice() || d.paper.map(() => null)
+  layout[i] = entry
+  return { ...d, layout }
+}
+export function transformPiece(d, index, matrix) {
+  return setLayout(d, index, { pose: pack(matrix) })
+}
+// Triangle centroids are interior points even for concave panels with holes.
+export function interior(p) {
+  let best = 0,
+    point
+  for (let k = 0; k < p.tri.length; k += 3) {
+    const [a, b, c] = p.tri.slice(k, k + 3).map((i) => p.points[i])
+    const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+    if (area > best) {
+      best = area
+      point = a.map((n, i) => (n + b[i] + c[i]) / 3)
+    }
+  }
+  return point
+}
+export function attach(d, source, target) {
+  if (source.piece === target.piece) throw Error('Choose a different piece to glue to.')
+  // Store the bond in the two panel frames. A flap can carry a glued-on part.
+  const relative = target.m.clone().invert().multiply(source.m)
+  return setLayout(d, source.piece, {
+    pose: pack(relative),
+    glue: { target: target.piece, src: interior(source), dst: interior(target) },
+  })
+}
+export function recut(d, paper, model) {
+  const next = { ...d, paper }
+  if (!d.layout) return next
+  // Boolean operations may reorder islands. Reassociate by material overlap.
+  const plain = compile({ ...next, layout: undefined, folds: [] })
+  const origins = plain.pieces.map((piece) => {
+    if (!piece.panels.length) return -1
+    const sample = interior(piece.panels[0])
+    return d.paper.findIndex(
+      (poly, i) =>
+        inside(poly, sample) || model.pieces[i].panels.some((p) => inside(piece.panels[0].poly, interior(p))),
+    )
+  })
+  next.layout = origins.map((i, j) => {
+    if (i < 0 || !d.layout[i]) return null
+    const { glue, pose } = d.layout[i]
+    if (!glue) return { pose }
+    const target = paper.findIndex(
+      (poly, k) => k !== j && origins[k] === glue.target && inside(poly, glue.dst),
+    )
+    if (target >= 0 && inside(paper[j], glue.src)) return { pose, glue: { ...glue, target } }
+    return { pose: pack(model.pieces[i].matrix) }
+  })
+  return next
+}

@@ -1,3 +1,4 @@
+import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
 import { Room, valid } from './net.js'
@@ -16,18 +17,16 @@ let table,
   guest = false
 let requested,
   selected,
+  selectedPart = 0,
   hover,
   drag,
   tool = 'grab',
   revision = -1,
   waiting = false
 const touches = new Map()
-let rotating = false,
-  pinch,
-  muted = false,
-  audio
+let pinch, audio
 function sound(n = 350) {
-  if (muted || !window.AudioContext) return
+  if (prefs.muted || !prefs.volume || !window.AudioContext) return
   try {
     audio ??= new AudioContext()
     if (audio.state === 'suspended') audio.resume()
@@ -37,19 +36,23 @@ function sound(n = 350) {
     osc.type = 'sine'
     osc.frequency.setValueAtTime(n, t)
     osc.frequency.exponentialRampToValueAtTime(n * 0.48, t + 0.105)
-    gain.gain.setValueAtTime(0.063, t)
+    gain.gain.setValueAtTime(0.097 * sensitivity('volume'), t)
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
     osc.connect(gain).connect(audio.destination)
     osc.start()
     osc.stop(t + 0.15)
   } catch {}
 }
-function select(id) {
+function select(id, part = 0) {
+  selectedPart = part
   selected = id
   const item = view.entries.get(id)
   selection.hidden = !item
   if (!item) return
-  $('#selection b').textContent = (item.pin ? 'Pinned · ' : '') + item.d.name
+  selection.dataset.status = String(item.parts[part]?.pin) + item.running
+  $('#selection b').textContent = (item.parts[part]?.pin ? 'Pinned · ' : '') + item.d.name
+  $('#power').hidden = !item.powered
+  $('#power').textContent = item.running ? 'Stop motor' : 'Start motor'
 }
 function setTool(t) {
   tool = t
@@ -79,7 +82,7 @@ function message(title, html) {
   if (!dialog.open) dialog.showModal()
 }
 function loaded(id) {
-  if (drag?.id) select(drag.id)
+  if (drag?.id) select(drag.id, drag.part)
   else if (view.entries.has(id)) select(id)
   else if (guest) requested = id
   if (waiting) editor.close(true)
@@ -108,7 +111,7 @@ function send(action) {
     report(e.message)
   }
 }
-function act(type, id = selected) {
+function act(type, id = selected, part = selectedPart) {
   const o = view.entries.get(id)
   if (!o) return
   if (type === 'close') {
@@ -121,7 +124,7 @@ function act(type, id = selected) {
     return
   }
   if (drag?.id === id && (type === 'delete' || type === 'pin')) release()
-  send({ type, id })
+  send({ type, id, part })
   if (type === 'delete') select()
   if (!guest) syncTable()
   sound(type === 'delete' ? 198 : 460)
@@ -158,13 +161,14 @@ function down(e) {
     y = e.clientY,
     id = view.hit(x, y)
   if (e.button === 0 && tool !== 'grab' && id) {
-    act(tool, id)
+    act(tool, id, view.hitPart)
     return
   }
   canvas.setPointerCapture(e.pointerId)
   if (e.button === 0 && id) {
-    const o = view.entries.get(id)
-    select(id)
+    const part = view.hitPart
+    const o = view.entries.get(id).parts[part]
+    select(id, part)
     if (o.pin) {
       toast('Pinned. Use Pin to release it.')
       return
@@ -172,6 +176,7 @@ function down(e) {
     const y0 = o.mesh.position.y
     drag = {
       id,
+      part,
       x,
       y,
       p: o.mesh.position.clone(),
@@ -196,7 +201,7 @@ function pan(delta) {
 }
 function flushMove() {
   if (!drag?.pending) return
-  const m = { type: 'move', id: drag.id, p: drag.p.toArray() }
+  const m = { type: 'move', id: drag.id, part: drag.part, p: drag.p.toArray() }
   if (drag.axis.some((n) => n !== 0)) m.axis = drag.axis
   send(m)
   drag.axis = [0, 0, 0]
@@ -207,14 +212,16 @@ function queueMove() {
   drag.pending = true
   if (!guest || performance.now() - (drag.last || 0) >= 24) flushMove()
 }
-function manipulate(dx, dy, vertical) {
+function manipulate(dx, dy, vertical, rotating) {
   // Increment the same target in each mode. Switching modes never reprojects
   // the object onto a new plane through the current cursor position.
   const { camera, yaw } = view
   const p = drag.p
   if (rotating) {
     const axes = camera.matrixWorld.elements
-    for (let i = 0; i < 3; i++) drag.axis[i] += (axes[i + 4] * dx + axes[i] * dy) * 0.012
+    for (let i = 0; i < 3; i++)
+      drag.axis[i] +=
+        ((vertical ? -axes[i + 8] : axes[i + 4]) * dx + axes[i] * dy) * 0.01 * sensitivity('rotate')
   } else if (vertical) {
     const pixel =
       (2 *
@@ -223,7 +230,7 @@ function manipulate(dx, dy, vertical) {
       innerHeight
     p.x += Math.cos(yaw) * dx * pixel
     p.z -= Math.sin(yaw) * dx * pixel
-    p.y = clamp(p.y - dy * pixel, 0.06, 10)
+    p.y = clamp(p.y - dy * pixel * sensitivity('lift'), 0.06, 10)
   } else {
     const before = view.point(drag.x, drag.y, drag.base)
     const after = view.point(drag.x + dx, drag.y + dy, drag.base)
@@ -253,20 +260,22 @@ function move(e) {
     return
   }
   if (drag.pointer !== e.pointerId) return
+  // Chorded buttons produce pointermove, not a second pointerdown / pointerup.
+  if (drag.id && e.pointerType === 'mouse' && !(e.buttons & 1)) return up(e)
   const dx = x - drag.x,
     dy = y - drag.y
   if (!drag.moving && Math.hypot(dx, dy) < 4) return
   if (!drag.moving) {
     drag.moving = true
     if (drag.id) {
-      send({ type: 'grab', id: drag.id })
+      send({ type: 'grab', id: drag.id, part: drag.part })
       drag.p.y += 0.65
-      $('#tips').innerHTML = 'Hold R to rotate <em>•</em> Shift to lift <em>•</em> 2–5 to use tools'
+      $('#tips').innerHTML = 'Right-click to rotate <em>•</em> Shift to lift or roll <em>•</em> 2–5 tools'
       sound(355)
     }
   }
   canvas.style.cursor = 'grabbing'
-  if (drag.id) manipulate(dx, dy, e.shiftKey)
+  if (drag.id) manipulate(dx, dy, e.shiftKey, e.buttons & 2)
   else if (drag.pan) pan(drag.point.clone().sub(view.point(x, y)))
   else view.orbit(dx, dy)
   drag.x = x
@@ -294,12 +303,11 @@ function bind() {
   canvas.onwheel = (e) => {
     e.preventDefault()
     if (drag?.id && drag.moving) {
-      drag.p.y = clamp(drag.p.y - e.deltaY * 0.004, 0.06, 10)
+      drag.p.y = clamp(drag.p.y - e.deltaY * 0.004 * sensitivity('lift'), 0.06, 10)
       queueMove()
-    } else view.orbit(0, 0, Math.exp(e.deltaY * 0.001))
+    } else view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
   }
   window.addEventListener('blur', () => {
-    rotating = false
     touches.clear()
     release()
   })
@@ -312,9 +320,6 @@ function bind() {
     if (b.id !== 'sound') sound(480)
   })
   $('#restore').onclick = () => send({ type: 'restore' })
-  document.addEventListener('keyup', (e) => {
-    if (e.key.toLowerCase() === 'r') rotating = false
-  })
   document.addEventListener('keydown', (e) => {
     if (dialog.open) return
     if (editor.open) {
@@ -328,7 +333,6 @@ function bind() {
       return
     }
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
-    if (key === 'r') rotating = true
     if (key === 'escape') {
       release()
       setTool('grab')
@@ -346,6 +350,7 @@ function bind() {
     if (key === 'e') act('edit')
     if (key === 'delete' || key === 'backspace') act('delete')
     if (key === 'f') act('pin')
+    if (key === 'p') act('power')
   })
   $('#create').onclick = () => {
     release()
@@ -355,33 +360,46 @@ function bind() {
   $('#help').onclick = help
   $('#settings').onclick = settings
   $('#multi').onclick = () => lobby()
+  updateSettings()
   $('#sound').onclick = () => {
-    muted = !muted
-    $('#sound').innerHTML = icon(muted ? 'mute' : 'sound')
-    $('#sound').title = muted ? 'Enable sounds' : 'Mute sounds'
-    $('#sound').setAttribute('aria-label', $('#sound').title)
+    prefs.muted = !prefs.muted
+    updateSettings()
     sound(755)
+  }
+}
+let lastSample = 0
+function updateSettings(graphics = false, sample = false) {
+  saveSettings()
+  const b = $('#sound')
+  b.innerHTML = icon(prefs.muted ? 'mute' : 'sound')
+  b.title = prefs.muted ? 'Enable sounds' : 'Mute sounds'
+  b.setAttribute('aria-label', b.title)
+  if (graphics) view.resize()
+  if (sample && performance.now() - lastSample > 120) {
+    lastSample = performance.now()
+    sound(620)
   }
 }
 function help() {
   message(
     'Playing with cardboard',
-    `<p>Drag a piece to lift it. Flick and release to throw. While holding it, hold R and move the mouse to rotate. Hold Shift to move left, right, up or down facing the camera. Scroll to adjust height.</p>
+    `<p>Drag a piece to lift it. Flick and release to throw. Keep the left button down and hold right-click to rotate. Add Shift to roll. Hold Shift to move left, right, up or down facing the camera. Scroll to adjust height.</p>
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. Draw a crease, then open Fold to set the angle.</p>
- <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
+ <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E</dt><dd>Create / edit selected</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }
 function settings() {
   message(
-    'Table settings',
-    `<p id="count">${view.entries.size} / ${limit} objects</p>
+    'Settings',
+    `${settingsUI()}<p id="count">${view.entries.size} / ${limit} objects</p>
  <button id="focus">Reset camera</button>` +
       (guest
         ? '<p>The host controls the table.</p>'
         : '<button id="reset">Restore starter scene</button><button id="empty">Clear table</button>') +
       '<p>Tables last for this session. Save a pattern in the editor to keep it in this browser.</p>',
   )
+  wireSettings(updateSettings)
   $('#focus').onclick = () => {
     view.home()
     dialog.close()
@@ -562,7 +580,16 @@ function connect(code) {
       for (const row of m.frame) {
         if (
           !Array.isArray(row) ||
-          row.length !== 10 ||
+          row.length !== 12 ||
+          !Array.isArray(row[10]) ||
+          row[10].length > 79 ||
+          !row[10].every(
+            (p) =>
+              Array.isArray(p) && p.length === 8 && coords(p.slice(0, 7), 7) && typeof p[7] === 'boolean',
+          ) ||
+          typeof row[11] !== 'boolean' ||
+          typeof row[8] !== 'boolean' ||
+          typeof row[9] !== 'string' ||
           !Number.isSafeInteger(row[0]) ||
           !coords(row.slice(1, 8), 7)
         )
@@ -581,6 +608,8 @@ function connect(code) {
         changed = true
       }
       if (changed) view.catalog(remote.values())
+      for (const row of m.frame)
+        if (view.entries.get(row[0])?.parts.length !== row[10].length + 1) throw Error()
       view.update(m.frame, true)
       $('#restore').hidden = !m.canRestore
       if (requested && keep.has(requested)) {
@@ -612,14 +641,12 @@ function tick() {
 function frame() {
   if (drag?.pending && performance.now() - drag.last >= 24) flushMove()
   if (!guest) syncTable()
-  if (!editor.open) view.draw(selected, hover)
+  if (!editor.open) view.draw(selected, hover, selectedPart)
   if (selected) {
     const entry = view.entries.get(selected)
     if (!entry) select()
-    else if (selection.dataset.pin !== String(entry.pin)) {
-      selection.dataset.pin = String(entry.pin)
-      select(selected)
-    }
+    else if (selection.dataset.status !== String(entry.parts[selectedPart]?.pin) + entry.running)
+      select(selected, selectedPart)
   }
   requestAnimationFrame(frame)
 }

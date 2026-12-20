@@ -1,4 +1,17 @@
+import {
+  smartButton,
+  foldTools,
+  hingeUI,
+  wireHinge,
+  configureMode,
+  positionValues,
+  setFold,
+} from './folding.js'
+import { snapCut } from './snapping.js'
+import { recut } from './assembly.js'
+import { sensitivity } from './settings.js'
 import { $, icon, toast } from './icons.js'
+import { Colours, colourUI } from './colours.js'
 import { Preview } from './preview.js'
 import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, compile } from './pattern.js'
 import { paperCanvas, drawInk } from './material.js'
@@ -19,7 +32,6 @@ const tools = {
   base: ['Base', 'Click a panel to keep it still when folding.'],
   delete: ['Discard', 'Click a loose piece to remove it.'],
 }
-const palette = ['#342722', '#fff6dc', '#da4935', '#ff992c', '#ffcc30', '#258260', '#2c86cd', '#7150af']
 const button = (id, label, ico, cls = 'plain') =>
   '<button class="' +
   cls +
@@ -65,8 +77,8 @@ const html = `
    .join('')}</aside>
  <div class="flat"><canvas id="pattern" aria-label="Cutting area"></canvas>
  <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button><select id="gridKind" aria-label="Grid shape" title="Grid shape"><option value="square">Square</option><option value="triangle">Triangular</option><option value="hex">Hexagonal</option></select></div>
- <div class="hint"></div></div>
- <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas><div>Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
+ <div class="hint"></div>${smartButton('Cut')}</div>
+ <div class="preview"><canvas id="preview" aria-label="Fold preview"></canvas><div id="previewHint">Drag to orbit</div>${button('reset', 'Reset view', 'home')}</div>
  <aside class="properties">
  <section id="cutOptions">
  <h3 id="toolTitle"></h3>
@@ -78,14 +90,14 @@ const html = `
  <div id="inkOptions">${pick('brush', [
    ['pen', 'Marker'],
    ['fill', 'Fill panel'],
- ])}<div class="swatches">${palette.map((c) => '<button data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>').join('')}<input type="color" aria-label="Custom ink" value="#cf64b5" id="custom"></div></div>
+ ])}${colourUI()}</div>
  <label id="weight">Width <input type="range" min="2" max="100" value="14"><output></output></label>
  <p id="details"></p>
  <button class="plain" data-cmd="eraseAll">Clear all creases</button>
  <button class="primary" data-cmd="finish" hidden>Close polygon</button>
  <button class="plain" data-cmd="folds">Adjust folds ${icon('arrow')}</button>
  </section>
- <section id="angleOptions">
+ ${foldTools()}<section id="angleOptions">
  <div class="between"><h3>Fold angles</h3><button class="plain" data-cmd="flatten">Flatten</button></div>
  <div id="angles"></div>
  <button data-cmd="another" class="plain">${icon('plus')} Draw crease</button>
@@ -119,11 +131,13 @@ export class Editor {
     this.closed = closed
     stage.innerHTML = html
     this.el = $('#pattern')
-    this.ink = palette[0]
+    this.colours = new Colours(this)
     this.brush = 'pen'
     this.width = 14
     this.slit = 5
     this.mode = 'keep'
+    this.cutSnap = true
+    this.foldSnap = true
     this.snap = false
     this.gridKind = 'square'
     $('#gridKind').onchange = (e) => {
@@ -142,14 +156,10 @@ export class Editor {
     el.onpointercancel = () => this.cancel()
     el.onwheel = (e) => {
       e.preventDefault()
-      this.magnify(Math.exp(-e.deltaY * 0.001), e)
+      this.magnify(Math.exp(-e.deltaY * 0.001 * sensitivity('zoom')), e)
     }
     el.ondblclick = () => this.finishPoly()
     stage.onclick = (e) => this.click(e.target.closest('button'))
-    $('#custom').oninput = (e) => {
-      this.ink = e.target.value
-      this.options()
-    }
     $s('#weight input').oninput = (e) => {
       this[this.tool === 'line' ? 'slit' : 'width'] = +e.target.value
       this.options()
@@ -171,6 +181,7 @@ export class Editor {
     this.open = true
     this.id = item?.id
     this.d = structuredClone(item?.d || this.draft || sheet())
+    this.colours.open(this.d)
     this.history = []
     this.future = []
     this.adjusting = null
@@ -181,11 +192,11 @@ export class Editor {
     this.mode = item || this.draft ? 'cut' : 'keep'
     stage.hidden = false
     $('#hud').hidden = true
-    if (!this.preview)
-      this.preview = new Preview($('#preview'), (i) => {
-        this.active = i
-        this.tab(true)
-      })
+    this.piece = 0
+    this.arranging = false
+    this.source = null
+    this.glueMode = null
+    if (!this.preview) this.preview = new Preview($('#preview'), this)
     this.preview.reset()
     if (this.d.stand) this.preview.pitch = 0.37
     this.fit()
@@ -197,11 +208,14 @@ export class Editor {
     stage.hidden = true
     $('#hud').hidden = false
     $('#library').hidden = true
+    this.preview.gesture = null
     this.preview.clear()
     this.closed()
   }
   tab(folded) {
     this.cancel()
+    this.glueMode = null
+    if (folded && !this.folded) this.arranging = this.d.paper.length > 1 && !this.d.folds.length
     this.folded = folded
     stage.classList.toggle('folded', folded)
     $s('.steps [data-cmd="pattern"]').classList.toggle('active', !folded)
@@ -209,6 +223,8 @@ export class Editor {
     this.refresh()
   }
   options() {
+    this.colours.render()
+    configureMode(this)
     for (const [key, value] of Object.entries({
       draw: this.tool,
       mode: this.mode,
@@ -219,9 +235,12 @@ export class Editor {
         .querySelectorAll('[data-' + key + ']')
         .forEach((b) => b.classList.toggle('active', b.dataset[key] === value))
     }
-    $('#toolTitle').textContent = tools[this.tool][0]
-    $('#details').textContent = tools[this.tool][1]
     $('#cutMode').hidden = !['free', 'poly', 'oval', 'rect'].includes(this.tool)
+    $('#toolTitle').textContent = tools[this.tool][0]
+    $('#details').textContent = this.colours.picking
+      ? 'Click the cardboard to sample a colour.'
+      : tools[this.tool][1] +
+        (!$('#cutMode').hidden && this.mode === 'add' ? ' Leave a gap to make a separate piece.' : '')
     $('#inkOptions').hidden = this.tool !== 'ink'
     $('#weight').hidden = !(this.tool === 'line' || (this.tool === 'ink' && this.brush === 'pen'))
     const v = this.tool === 'line' ? this.slit : this.width
@@ -235,19 +254,20 @@ export class Editor {
     $s('[data-cmd=copy]').hidden = !this.id
     $s('.hint').textContent =
       this.d.paper.length > 1
-        ? 'Loose cuts move together. Use Discard to remove scraps.'
+        ? 'Loose cuts move independently. Arrange & glue them in Fold.'
         : this.tool === 'poly'
           ? tools.poly[1]
           : 'Scroll to zoom  ·  Right drag to pan'
   }
   values() {
+    positionValues(this)
     $('#size').value = this.d.scale
     $s('.objectOptions output').value = Math.round(this.d.scale * 100) + '%'
     $('#stand').checked = this.d.stand
     for (const [i, f] of this.d.folds.entries()) {
       const row = $s('[data-fold="' + i + '"]')
       if (!row) continue
-      for (const input of row.querySelectorAll('input'))
+      for (const input of row.querySelectorAll('input[data-angle]'))
         if (input !== document.activeElement || input.type === 'range') input.value = +f.angle.toFixed(2)
       row.classList.toggle('highlight', this.active === i)
     }
@@ -265,19 +285,21 @@ export class Editor {
         .map(
           (f, i) => `<div data-fold="${i}" class="foldRow">
  <div class="between"><button class="plain" data-cmd="select">Fold ${i + 1}</button>
- <div class="row"><input type="number" min="-180" max="180" step="any" aria-label="Angle ${i + 1}">°
+ <div class="row"><input data-angle type="number" min="${f.hinge?.min ?? -180}" max="${f.hinge?.max ?? 180}" step="any" aria-label="Angle ${i + 1}">°
  ${button('flip', 'Reverse fold', 'flip')}${button('remove', 'Remove fold', 'delete')}</div></div>
- <input type="range" min="-180" max="180" step="1" aria-label="Rotate fold ${i + 1}">
+ <input data-angle type="range" min="${f.hinge?.min ?? -180}" max="${f.hinge?.max ?? 180}" step="1" aria-label="Rotate fold ${i + 1}">
+ ${hingeUI(f, i)}
  </div>`,
         )
         .join('') || '<p>Draw a crease across the cardboard, then drag its slider or enter an angle here.</p>'
     for (const row of stage.querySelectorAll('.foldRow')) {
       const i = +row.dataset.fold
-      for (const input of row.querySelectorAll('input')) {
+      wireHinge(this, row, i)
+      for (const input of row.querySelectorAll('input[data-angle]')) {
         const apply = () => {
           if (!input.value) return
           this.active = i
-          this.adjust(this.angle(i, clamp(+input.value, -180, 180)))
+          setFold(this, i, +input.value, input.type === 'range')
         }
         input.onfocus = () => {
           this.active = i
@@ -300,11 +322,17 @@ export class Editor {
     this.render()
   }
   angle(i, angle) {
+    const h = this.d.folds[i].hinge
+    angle = clamp(angle, h?.min ?? -180, h?.max ?? 180)
     return { ...this.d, folds: this.d.folds.map((f, j) => (i === j ? { ...f, angle } : f)) }
   }
   render() {
     this.draw()
-    this.preview.show(this.d, this.model, this.folded || this.tool === 'fold' ? this.active : -1)
+    this.preview.show(
+      this.d,
+      this.model,
+      this.folded ? (this.arranging ? -1 : this.active) : this.tool === 'fold' ? this.active : -1,
+    )
   }
   record(d) {
     this.history.push(d)
@@ -443,6 +471,15 @@ export class Editor {
       c.textBaseline = 'middle'
       c.fillText(i + 1, u, v)
     }
+    if (this.guide) {
+      c.beginPath()
+      c.arc(...this.guide, 5 / z, 0, 7)
+      c.fillStyle = '#ffcb42'
+      c.fill()
+      c.lineWidth = 2 / z
+      c.strokeStyle = '#433224'
+      c.stroke()
+    }
     if (this.erasing) {
       c.beginPath()
       c.arc(...this.erasing.point, 12 / z, 0, Math.PI * 2)
@@ -503,8 +540,14 @@ export class Editor {
     const b = this.el.getBoundingClientRect()
     let x = (e.clientX - b.left - this.x) / this.z,
       y = (e.clientY - b.top - this.y) / this.z
-    if (this.snap && !['erase', 'base', 'delete'].includes(this.tool)) {
+    if (this.snap && !this.colours.picking && !['erase', 'base', 'delete'].includes(this.tool)) {
       ;[x, y] = nearest(this.gridKind, x, y)
+    }
+    this.guide = null
+    if (this.cutSnap && !this.snap && ['fold', 'line', 'rect', 'oval', 'poly'].includes(this.tool)) {
+      const origin = this.stroke?.[this.tool === 'poly' ? this.stroke.length - 1 : 0]
+      this.guide = snapCut([x, y], this.model, origin, 9 / this.z)
+      if (this.guide) [x, y] = this.guide
     }
     if (this.stroke?.length && e.shiftKey) {
       const [a, b] = this.stroke[0],
@@ -529,6 +572,7 @@ export class Editor {
       return
     }
     const p = this.point(e)
+    if (this.colours.picking) return this.colours.sample(p)
     if (this.tool === 'erase') {
       this.erasing = { ids: new Set(), point: p }
       this.eraseTo(p)
@@ -555,7 +599,7 @@ export class Editor {
       if (paper.length === this.d.paper.length) return
       if (this.tool === 'base') this.commit({ ...this.d, base: p })
       else if (!paper.length) toast('Keep one piece of cardboard.')
-      else this.commit({ ...this.d, paper })
+      else this.changePaper(paper)
       return
     }
     if (this.tool === 'poly' && this.stroke) {
@@ -580,7 +624,13 @@ export class Editor {
       return
     }
     if (this.erasing) return this.eraseTo(this.point(e))
-    if (!this.stroke) return
+    if (!this.stroke) {
+      if (this.cutSnap && !this.snap && ['fold', 'line', 'rect', 'oval', 'poly'].includes(this.tool)) {
+        this.point(e)
+        this.draw()
+      }
+      return
+    }
     const p = this.point(e)
     if (this.tool === 'poly') this.cursor = p
     else if (['free', 'ink'].includes(this.tool)) {
@@ -589,6 +639,7 @@ export class Editor {
     this.draw()
   }
   cancel() {
+    this.guide = null
     this.erasing = null
     this.stroke = null
     this.dragFold = null
@@ -615,6 +666,14 @@ export class Editor {
   finishPoly() {
     if (this.tool === 'poly' && this.stroke?.length >= 3) this.applyStroke()
   }
+  changePaper(paper) {
+    try {
+      return this.commit(recut(this.d, paper, this.model))
+    } catch (err) {
+      toast(err.message)
+      return false
+    }
+  }
   applyStroke() {
     const p = simplify(this.stroke, this.tool === 'ink' ? 1 : 1.45),
       a = p[0],
@@ -628,14 +687,14 @@ export class Editor {
         if (dist(a, b) < 4) return
         const folds = d.folds.slice()
         this.active = moved ?? folds.length
-        folds[this.active] = { a, b, angle: folds[this.active]?.angle || 0 }
+        folds[this.active] = { ...folds[this.active], a, b, angle: folds[this.active]?.angle || 0 }
         this.commit({ ...d, folds })
-      } else if (this.tool === 'line') this.commit({ ...d, paper: slit(d.paper, a, b, this.slit) })
+      } else if (this.tool === 'line') this.changePaper(slit(d.paper, a, b, this.slit))
       else {
         const shape = outline(this.tool, p)
         if (shape.length < 3 || p.length < 2) return
         const paper = cut(d.paper, shape, this.mode)
-        if (this.commit({ ...d, paper }) && this.mode === 'keep') {
+        if (this.changePaper(paper) && this.mode === 'keep') {
           this.mode = 'cut'
           this.options()
         }
@@ -650,7 +709,19 @@ export class Editor {
       return
     }
     if (e.target.matches('input') && e.key !== 'Enter' && !(e.ctrlKey && e.key === 's')) return
+    if (e.key.toLowerCase() === 'i' && !this.folded && !e.ctrlKey && !e.metaKey) {
+      this.cancel()
+      this.tool = 'ink'
+      this.colours.toggle()
+      return
+    }
     if (e.key === 'Escape') {
+      if (this.glueMode) {
+        this.glueMode = null
+        configureMode(this)
+        return
+      }
+      if (this.colours.picking) return this.colours.toggle()
       if (!$('#library').hidden) $('#library').hidden = true
       else if (this.stroke || this.erasing) this.cancel()
       else this.close()
@@ -675,7 +746,8 @@ export class Editor {
       this.cancel()
       if (draw) this.tool = draw
       if (mode) this.mode = mode
-      if (color) this.ink = color
+      if (color) this.colours.choose(color)
+      if (brush || draw) this.colours.picking = false
       if (brush) this.brush = brush
       this.options()
       this.render()
@@ -683,6 +755,19 @@ export class Editor {
     }
     const i = Number(btn.closest('.foldRow')?.dataset.fold)
     switch (cmd) {
+      case 'smart':
+        if (this.folded) this.foldSnap = !this.foldSnap
+        else this.cutSnap = !this.cutSnap
+        this.guide = null
+        configureMode(this)
+        this.draw()
+        break
+      case 'bend':
+      case 'arrange':
+        this.arranging = cmd === 'arrange'
+        this.glueMode = null
+        this.refresh()
+        break
       case 'exit':
         this.close()
         break
@@ -729,7 +814,13 @@ export class Editor {
         this.preview.draw()
         break
       case 'flatten':
-        this.commit({ ...this.d, folds: this.d.folds.map((f) => ({ ...f, angle: 0 })) })
+        this.commit({
+          ...this.d,
+          folds: this.d.folds.map((f) => ({
+            ...f,
+            angle: clamp(0, f.hinge?.min ?? -180, f.hinge?.max ?? 180),
+          })),
+        })
         break
       case 'flip':
         this.commit(this.angle(i, -this.d.folds[i].angle))

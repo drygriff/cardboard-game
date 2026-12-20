@@ -1,9 +1,13 @@
+import { configureMode, glueTo, setFold } from './folding.js'
+import { snapPiece } from './snapping.js'
+import { transformPiece } from './assembly.js'
+import { sensitivity } from './settings.js'
 import * as T from 'three'
 import { objectMesh, disposeMesh, lights } from './material.js'
 import { clamp } from './pattern.js'
 
 export class Preview {
-  constructor(canvas, select) {
+  constructor(canvas, editor) {
     this.el = canvas
     this.scene = new T.Scene()
     lights(this.scene)
@@ -11,43 +15,145 @@ export class Preview {
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     this.camera = new T.PerspectiveCamera(35, 1, 0.01, 100)
     this.reset()
-    canvas.onpointerdown = (e) => {
-      canvas.setPointerCapture(e.pointerId)
-      this.start = [e.clientX, e.clientY, this.yaw, this.pitch]
-    }
-    canvas.onpointermove = (e) => {
-      if (!this.start) return
-      const [x, y, yaw, pitch] = this.start
-      this.yaw = yaw - (e.clientX - x) * 0.01
-      this.pitch = clamp(pitch + (e.clientY - y) * 0.01, -1.565, 1.565)
-      this.draw()
-    }
-    canvas.onpointerup = (e) => {
-      if (!this.start) return
-      const [x, y] = this.start
-      this.start = null
-      if (Math.hypot(x - e.clientX, y - e.clientY) > 4) return
-      const b = canvas.getBoundingClientRect(),
-        ray = new T.Raycaster()
-      ray.setFromCamera(
-        { x: ((x - b.left) * 2) / b.width - 1, y: 1 - ((y - b.top) * 2) / b.height },
-        this.camera,
-      )
-      const hit = ray.intersectObject(this.mesh)[0]
-      if (!hit) return
-      let index = hit.faceIndex * 3
-      for (const p of this.model.panels) {
-        index -= p.tri.length * 2
-        if (index < 0) {
-          if (p.edges.length) select(p.edges[0].i)
-          break
+    this.editor = editor
+    canvas.oncontextmenu = (e) => e.preventDefault()
+    canvas.onpointerdown = (e) => this.begin(e)
+    canvas.onpointermove = (e) => this.move(e)
+    canvas.onpointerup = canvas.onpointercancel = (e) => {
+      const gesture = this.gesture
+      if (!gesture || gesture.id !== e.pointerId) return
+      this.gesture = null
+      if (gesture.mode === 'mini' && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < 4) {
+        const hit = this.hit(e)
+        if (hit) {
+          editor.active = hit.panel.parent?.i ?? hit.panel.edges[0]?.i ?? 0
+          editor.tab(true)
         }
       }
+      editor.endAdjust()
     }
-    canvas.onpointercancel = () => (this.start = null)
     canvas.onwheel = (e) => {
       e.preventDefault()
-      this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.001), 0.3, 2.5)
+      this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.001 * sensitivity('zoom')), 0.25, 3.5)
+      this.draw()
+    }
+  }
+  ray(e) {
+    const b = this.el.getBoundingClientRect(),
+      ray = new T.Raycaster()
+    ray.setFromCamera(
+      { x: ((e.clientX - b.left) * 2) / b.width - 1, y: 1 - ((e.clientY - b.top) * 2) / b.height },
+      this.camera,
+    )
+    return ray
+  }
+  hit(e) {
+    const hit = this.ray(e).intersectObject(this.mesh)[0]
+    if (!hit) return
+    let index = hit.faceIndex * 3
+    for (const side of [false, true])
+      for (const panel of this.model.panels) {
+        index -= side ? panel.points.length * 6 : panel.tri.length * 2
+        if (index < 0) return { panel, point: hit.point.sub(this.mesh.position) }
+      }
+  }
+  begin(e) {
+    if (this.gesture) return
+    const editor = this.editor
+    this.el.setPointerCapture(e.pointerId)
+    const g = (this.gesture = {
+      x: e.clientX,
+      y: e.clientY,
+      yaw: this.yaw,
+      pitch: this.pitch,
+      id: e.pointerId,
+      mode: editor.folded ? 'orbit' : 'mini',
+    })
+    if (!editor.folded || e.button !== 0) return
+    const hit = this.hit(e)
+    if (!hit) return
+    const { panel, point } = hit
+    if (editor.arranging) {
+      if (editor.glueMode) {
+        g.mode = 'ignore'
+        glueTo(editor, panel, point)
+        return
+      }
+      editor.piece = panel.piece
+      const part = this.model.pieces[panel.piece]
+      editor.source = part.panels.indexOf(panel)
+      configureMode(editor)
+      this.show(editor.d, this.model, -1)
+      if (editor.d.layout?.[panel.piece]?.glue) {
+        g.mode = 'ignore'
+        return
+      }
+      const clicked = point.clone().add(this.mesh.position)
+      const normal =
+        e.shiftKey || Math.abs(this.pitch) < 0.16 || (editor.d.stand && !e.altKey)
+          ? new T.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))
+          : new T.Vector3(0, 1, 0)
+      Object.assign(g, {
+        mode: 'move',
+        model: this.model,
+        part,
+        d: editor.d,
+        clicked,
+        plane: new T.Plane().setFromNormalAndCoplanarPoint(normal, clicked),
+      })
+      return
+    }
+    if (!panel.parent) return
+    const { i, side } = panel.parent
+    const f = editor.d.folds[i]
+    const axis = new T.Vector3(f.b[0] - f.a[0], 0, f.b[1] - f.a[1])
+      .transformDirection(panel.m)
+      .multiplyScalar(-side)
+    const pivot = new T.Vector3(f.a[0], 0, f.a[1])
+      .applyMatrix4(panel.m)
+      .multiplyScalar(this.model.scale)
+      .sub(this.model.center)
+    const tangent = axis.cross(point.clone().sub(pivot)).normalize()
+    const direction = new T.Vector2(
+      tangent.dot(new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)),
+      -tangent.dot(new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)),
+    )
+    if (direction.length() < 0.12) direction.set(0, -1)
+    Object.assign(g, { mode: 'fold', i, angle: f.angle, direction: direction.normalize() })
+    editor.active = i
+    editor.values()
+    editor.render()
+    document.querySelector('.foldRow.highlight')?.scrollIntoView({ block: 'nearest' })
+  }
+  move(e) {
+    const g = this.gesture,
+      editor = this.editor
+    if (!g || g.id !== e.pointerId) return
+    const dx = e.clientX - g.x,
+      dy = e.clientY - g.y
+    if (g.mode === 'ignore' || (Math.hypot(dx, dy) < 2 && !g.started)) return
+    g.started = true
+    if (g.mode === 'fold') {
+      const angle = g.angle + (dx * g.direction.x + dy * g.direction.y) * 0.72 * sensitivity('fold')
+      setFold(editor, g.i, Math.round(angle * 10) / 10, true)
+    } else if (g.mode === 'move') {
+      const p = this.ray(e).ray.intersectPlane(g.plane, new T.Vector3())
+      if (!p) return
+      let delta = p.sub(g.clicked)
+      if (editor.foldSnap)
+        delta = snapPiece(
+          g.model,
+          editor.piece,
+          g.d,
+          delta,
+          (this.camera.position.distanceTo(g.clicked) * 7) / this.el.clientHeight,
+        )
+      const m = new T.Matrix4().makeTranslation(delta.divideScalar(g.model.scale)).multiply(g.part.matrix)
+      editor.adjust(transformPiece(g.d, editor.piece, m))
+    } else {
+      const speed = 0.01 * sensitivity('preview')
+      this.yaw = g.yaw - dx * speed
+      this.pitch = clamp(g.pitch + dy * speed, -1.565, 1.565)
       this.draw()
     }
   }
@@ -96,6 +202,26 @@ export class Preview {
     this.ink = d.ink
     this.mesh = objectMesh(d, model, mat)
     this.scene.add(this.mesh)
+    if (this.editor.folded && this.editor.arranging) {
+      const part = model.pieces[this.editor.piece]
+      const points = []
+      for (const p of part.panels) {
+        let start = 0
+        for (const ring of p.poly) {
+          for (let j = 0; j < ring.length - 1; j++)
+            points.push(p.xyz[start + j], p.xyz[start + ((j + 1) % (ring.length - 1))])
+          start += ring.length - 1
+        }
+      }
+      const outline = new T.LineSegments(
+        new T.BufferGeometry().setFromPoints(points),
+        new T.LineBasicMaterial({ color: 0xffe25d, depthTest: false }),
+      )
+      outline.renderOrder = 6
+      outline.userData.midpoint = new T.Vector3()
+      this.scene.add(outline)
+      this.lines.push(outline)
+    }
     for (const { line } of model.hinges[active] || []) {
       const [a, b] = line
       const bar = new T.Mesh(

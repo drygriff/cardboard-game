@@ -634,8 +634,7 @@ output {
   gap: 6px;
   margin-top: 12px;
 }
-.swatches button,
-#custom {
+.swatches button {
   padding: 0;
   border: 2px solid var(--brown);
   border-radius: 50%;
@@ -930,4 +929,263 @@ dd {
   [data-cmd='grid'] svg {
     display: none;
   }
+}
+
+.paintHead {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.paintHead .plain {
+  font-size: 12px;
+  gap: 3px;
+  padding: 5px;
+}
+.paintHead svg {
+  width: 16px;
+  height: 16px;
+}
+#currentInk {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: var(--edge);
+}
+.colourGroup {
+  font-size: 13px;
+  margin-top: 10px;
+}
+.colourGroup .swatches {
+  margin: 7px 0 0;
+  gap: 8px;
+}
+.swatches button.active {
+  box-shadow: 0 0 0 2px white;
+  outline-offset: 1px;
+}
+#colourSample {
+  height: 74px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  border: var(--edge);
+}
+#colourDialog .hsv {
+  display: grid;
+  grid-template-columns: 78px 1fr 44px;
+}
+#colourDialog .hsv input {
+  appearance: none;
+  height: 17px;
+  border-radius: 20px;
+  border: 1px solid #52352186;
+}
+#hsv0 {
+  background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red);
+}
+.hsv input::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 2px var(--brown),
+    0 2px 6px #0006;
+  border-radius: 50%;
+  background: #0001;
+}
+#hex {
+  font: 700 16px monospace;
+  user-select: text;
+}
+#pattern.sampling {
+  cursor: copy;
+}
+
+.preferences {
+  display: grid;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.prefSlider {
+  display: grid;
+  grid-template-columns: 140px 1fr 42px;
+}
+.preferences select,
+.propsSelect {
+  border: 1px solid #b99b71;
+  border-radius: 8px;
+  background: #fffbef;
+  padding: 5px;
+}
+.hideHints #tips,
+.hideHints .hint,
+.hideHints #previewHint {
+  visibility: hidden;
+}
+dialog:has(.preferences) {
+  gap: 12px;
+  width: min(460px, 94vw);
+}
+#count {
+  padding-top: 8px;
+  border-top: 2px solid #e4d3b4;
+}
+@media (max-width: 430px) {
+  .prefSlider {
+    grid-template-columns: 118px 1fr 40px;
+  }
+  .preferences label {
+    font-size: 12px;
+  }
+}
+
+#studio:not(.folded) .foldTop,
+#studio:not(.folded) #assembly {
+  display: none;
+}
+.smart svg {
+  width: 17px;
+  height: 17px;
+}
+#studio button.smart {
+  font-size: 13px;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+#studio .smart.active {
+  background: #d0efd7;
+  color: #175848;
+  box-shadow: inset 0 -2px #96c6a2;
+}
+#smartCut {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  border: var(--edge);
+  box-shadow: var(--shade);
+}
+.hint {
+  left: 150px;
+  text-align: right;
+  right: 14px;
+  top: 18px;
+}
+.foldTop {
+  padding: 12px 16px 0;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
+}
+#foldMode {
+  width: 100%;
+}
+#previewHint {
+  width: 96%;
+  text-align: center;
+}
+#assembly,
+#angleOptions {
+  padding: 14px 16px;
+  border: 0;
+}
+#assembly {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  font-size: 14px;
+}
+#piece {
+  flex: 1;
+}
+#assembly p,
+.bondInfo {
+  font-size: 13px;
+}
+.bondInfo {
+  color: var(--green);
+}
+.triple,
+.limits {
+  display: flex;
+  gap: 8px;
+}
+.triple label {
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+#assembly .triple input {
+  width: 100%;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+.hinge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 5px;
+  border-top: 1px solid #b696654d;
+  padding-top: 6px;
+}
+.hinge label {
+  font-size: 13px;
+  gap: 4px;
+}
+.hinge input[type='checkbox'] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.limits {
+  justify-content: space-between;
+}
+#angles .hinge input[type='number'] {
+  width: 56px;
+  text-align: center;
+}
+.foldRow input[type='range'] {
+  margin: 6px 0 0;
+}
+#angleOptions h3 {
+  font-size: 20px;
+}
+@media (max-width: 950px) {
+  .hint {
+    font-size: 11px;
+  }
+  #smartCut {
+    top: 6px;
+    left: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .hint {
+    display: none;
+  }
+  #assembly,
+  #angleOptions,
+  .foldTop {
+    padding: 9px;
+  }
+  #angles .hinge input[type='number'] {
+    width: 44px;
+  }
+  .limits {
+    gap: 3px;
+  }
+  .limits label {
+    font-size: 11px;
+  }
+  #previewHint {
+    font-size: 11px;
+    white-space: normal;
+  }
+}
+
+.preferences input[type='checkbox'] {
+  flex: none;
 }

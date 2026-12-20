@@ -7,7 +7,7 @@
     "build": "node build.js",
     "start": "node build.js --serve",
     "test": "node --test tests/*.test.js",
-    "check": "npm run build && node tests/browser.js && node tests/interactions.js",
+    "check": "npm run build && node tests/browser.js && node tests/interactions.js && node tests/workshop.js",
     "test:room": "node tests/room.js"
   },
   "dependencies": {

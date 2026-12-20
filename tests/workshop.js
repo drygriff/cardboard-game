@@ -1,0 +1,122 @@
+import { page, browser, errors, draw, count } from './util.js'
+import assert from 'node:assert/strict'
+const p = await page()
+const snap = async (name) => {
+  await p.waitForTimeout(240)
+  await p.screenshot({ path: 'qa/' + name + '.png' })
+}
+const number = async (sel, value) => {
+  await p.fill(sel, String(value))
+  await p.press(sel, 'Enter')
+}
+const design = async () => p.evaluate(() => JSON.parse(localStorage.getItem('cardboard.designs'))[0])
+try {
+  await p.click('#settings')
+  await p.locator('[data-pref=rotate]').press('ArrowRight')
+  await p.locator('[data-pref=volume]').press('ArrowLeft')
+  await snap('settings')
+  await p.reload()
+  await p.click('#settings')
+  assert.equal(await p.inputValue('[data-pref=rotate]'), '101')
+  assert.equal(await p.inputValue('[data-pref=volume]'), '64')
+  await p.click('#defaults')
+  await p.click('#empty')
+  await p.click('#confirm')
+  await p.click('#create')
+  assert.equal(await p.getAttribute('#smartCut', 'aria-pressed'), 'true')
+  await draw(p, 'rect', [
+    [200, 195],
+    [660, 565],
+  ])
+  await p.click('[data-mode=add]')
+  await draw(p, 'rect', [
+    [720, 320],
+    [820, 460],
+  ])
+  await draw(p, 'fold', [
+    [480, 130],
+    [480, 630],
+  ])
+  await p.click('[data-draw=ink]')
+  await p.click('[data-brush=fill]')
+  await p.click('[data-color="#258260"]')
+  await p.click('#addInk')
+  assert.equal(await p.inputValue('#hex'), '#258260')
+  await p.fill('#hex', '#7a3eca')
+  await snap('picker')
+  await p.click('#confirmInk')
+  await draw(p, 'ink', [[775, 375]])
+  await p.click('#addInk')
+  await p.fill('#hex', 'eb7f24')
+  await p.click('#confirmInk')
+  await p.click('#dropper')
+  const b = await p.locator('#pattern').boundingBox(),
+    z = Math.min(b.width / 950, b.height / 690)
+  await p.mouse.click(b.x + b.width / 2 + 275 * z, b.y + b.height / 2 - 5 * z)
+  assert.equal(await p.textContent('#inkCode'), '#7A3ECA')
+  await snap('paints')
+  await p.click('.steps [data-cmd=folds]')
+  assert.equal(await p.getAttribute('#smartFold', 'aria-pressed'), 'true')
+  await p.check('[data-h=enabled]')
+  await number('[data-h=min]', -40)
+  await number('[data-h=max]', 85)
+  await p.check('[data-h=powered]')
+  await number('[data-h=speed]', 70)
+  await snap('hinge')
+  await p.mouse.move(469, 422)
+  await p.mouse.down()
+  await p.mouse.move(469, 355, { steps: 6 })
+  await p.mouse.up()
+  assert.ok(+(await p.inputValue('[aria-label="Angle 1"]')) > 20)
+  await number('[aria-label="Angle 1"]', 0)
+  await p.click('[data-cmd=arrange]')
+  await p.selectOption('#piece', '1')
+  await p.mouse.move(624, 441)
+  await p.mouse.down()
+  await p.mouse.move(594, 438, { steps: 4 })
+  await p.mouse.up()
+  await number('[aria-label="rotation Y"]', 30)
+  await snap('arrange')
+  await p.click('#stack')
+  await p.mouse.click(469, 422)
+  await p.waitForSelector('#unglue')
+  await p.click('[data-cmd=bend]')
+  await number('[aria-label="Angle 1"]', 45)
+  await snap('attached')
+  await p.click('[data-cmd=save]')
+  const saved = await design()
+  assert.equal(saved.layout[1].glue.target, 0)
+  assert.equal(saved.folds[0].angle, 45)
+  assert.deepEqual(saved.folds[0].hinge, { min: -40, max: 85, speed: 70, powered: true })
+  await p.click('#place')
+  await p.waitForSelector('#power')
+  await p.click('#power')
+  await p.waitForFunction(() => document.querySelector('#power').textContent === 'Start motor')
+  await p.keyboard.press('p')
+  await p.waitForFunction(() => document.querySelector('#power').textContent === 'Stop motor')
+  await p.waitForTimeout(1100)
+  await snap('contraption')
+  await p.keyboard.press('Delete')
+  await count(p, 0)
+  await p.click('#restore')
+  await count(p, 1)
+  await p.keyboard.press('e')
+  await p.click('[data-draw=ink]')
+  assert.equal(await p.locator('#paintSets [data-color]').count(), 1)
+  assert.equal(await p.locator('#paintSets [data-color="#7a3eca"]').count(), 1)
+  await p.click('.steps [data-cmd=folds]')
+  await p.click('[data-cmd=arrange]')
+  await p.selectOption('#piece', '1')
+  await p.click('#unglue')
+  await p.click('[data-cmd=save]')
+  assert.equal((await design()).layout[1].glue, undefined)
+  assert.deepEqual(errors, [])
+  console.log(
+    'Preferences, colour sampling and lifetime, flap drag, powered hinge, stack, glue, restore and unglue passed.',
+  )
+} catch (err) {
+  await snap('workshopError')
+  throw err
+} finally {
+  await browser.close()
+}

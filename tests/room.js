@@ -1,4 +1,4 @@
-import { page, browser, url, errors, count, make } from './util.js'
+import { page, browser, url, errors, count, make, draw } from './util.js'
 import assert from 'node:assert/strict'
 try {
   const host = await page()
@@ -69,6 +69,51 @@ try {
   await guest.waitForTimeout(500)
   await count(guest, 0)
   await count(late, 0)
+  await guest.click('#create')
+  await draw(guest, 'rect', [
+    [200, 195],
+    [660, 565],
+  ])
+  await guest.click('[data-mode=add]')
+  await draw(guest, 'rect', [
+    [720, 320],
+    [820, 460],
+  ])
+  await draw(guest, 'fold', [
+    [480, 130],
+    [480, 630],
+  ])
+  await guest.click('.steps [data-cmd=folds]')
+  await guest.check('[data-h=enabled]')
+  await guest.check('[data-h=powered]')
+  await guest.click('[data-cmd=arrange]')
+  await guest.selectOption('#piece', '1')
+  await guest.click('#stack')
+  await guest.mouse.click(469, 422)
+  await guest.waitForSelector('#unglue')
+  await guest.click('#place')
+  await guest.waitForSelector('#power')
+  await guest.keyboard.press('f')
+  await guest.waitForFunction(() => document.querySelector('#selection b').innerText.startsWith('Pinned'))
+  await guest.waitForTimeout(900)
+  await count(late, 1)
+  // Select the base wherever it was pinned while falling.
+  for (let y = 405; y >= 245; y -= 25) {
+    await host.mouse.click(515, y)
+    if (await host.isVisible('#power')) break
+  }
+  await host.waitForSelector('#power')
+  await host.click('#power')
+  await guest.waitForFunction(() => document.querySelector('#power').innerText === 'Start motor')
+  await guest.click('#power')
+  await host.waitForFunction(() => document.querySelector('#power').innerText === 'Stop motor')
+  await host.keyboard.press('e')
+  await host.click('.steps [data-cmd=folds]')
+  assert.ok(await host.isChecked('[data-h=powered]'))
+  await host.click('[data-cmd=arrange]')
+  assert.equal(await host.textContent('.bondInfo'), '2 pieces · 1 bonds')
+  await host.keyboard.press('Escape')
+  console.log('Glued, powered assembly and control changes synced across the room')
   await guest.click('#multi')
   await guest.click('#leave')
   await count(guest, 6)

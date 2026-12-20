@@ -1,6 +1,6 @@
 import clip from 'polygon-clipping'
 import earcut from 'earcut'
-import { Matrix4, Vector3, Box3 } from 'three'
+import { Matrix4, Vector3, Box3, Quaternion } from 'three'
 
 // Sheet coordinates run right and down. A positive fold lifts a flap toward the viewer.
 export const W = 1000,
@@ -111,6 +111,41 @@ export function validate(d) {
       point(f.a) && point(f.b) && dist(f.a, f.b) >= 3 && Number.isFinite(f.angle) && Math.abs(f.angle) <= 180,
       'Draw a longer crease.',
     )
+  for (const { hinge: h, angle } of d.folds)
+    if (h != null) {
+      check(
+        [h.min, h.max, h.speed].every(Number.isFinite) &&
+          h.min >= -180 &&
+          h.max <= 180 &&
+          h.min <= angle &&
+          angle <= h.max &&
+          h.max - h.min >= 1 &&
+          h.speed >= 1 &&
+          h.speed <= 360 &&
+          typeof h.powered === 'boolean',
+        'Check hinge limits and speed.',
+      )
+    }
+  if (d.layout != null) {
+    check(Array.isArray(d.layout) && d.layout.length === d.paper.length)
+    for (const a of d.layout)
+      if (a != null) {
+        check(
+          Array.isArray(a.pose) &&
+            a.pose.length === 7 &&
+            a.pose.every((n) => Number.isFinite(n) && Math.abs(n) < 10000) &&
+            Math.abs(Math.hypot(...a.pose.slice(3)) - 1) < 0.0001,
+        )
+        if (a.glue != null)
+          check(
+            Number.isInteger(a.glue.target) &&
+              a.glue.target >= 0 &&
+              a.glue.target < d.paper.length &&
+              point(a.glue.src) &&
+              point(a.glue.dst),
+          )
+      }
+  }
   check(Array.isArray(d.ink) && d.ink.length <= 240, 'The ink layer is full.')
   let strokes = 0
   for (const s of d.ink) {
@@ -231,14 +266,14 @@ export function inside(poly, [x, y]) {
 }
 export function compile(d) {
   validate(d)
-  let polygons = d.paper
+  let polygons = d.paper.map((poly, piece) => ({ poly, piece }))
   const lines = d.folds.map(axis)
   for (const line of lines) {
-    polygons = polygons.flatMap((p) => split(p, line))
+    polygons = polygons.flatMap(({ poly, piece }) => split(poly, line).map((poly) => ({ poly, piece })))
     check(polygons.length <= 80, 'Too many intersecting folds.')
   }
   const panels = polygons
-    .map((poly) => {
+    .map(({ poly, piece }) => {
       const points = [],
         holes = []
       for (const ring of poly) {
@@ -249,7 +284,7 @@ export function compile(d) {
       let area = 0
       for (let i = 0; i < tri.length; i += 3)
         area += Math.abs(cross(points[tri[i]], points[tri[i + 1]], points[tri[i + 2]])) / 2
-      return { poly, points, tri, area, edges: [], parts: convexParts(points, tri) }
+      return { poly, piece, points, tri, area, edges: [], parts: convexParts(points, tri) }
     })
     .filter((p) => p.area > 0.05)
     .sort((a, b) => b.area - a.area)
@@ -270,13 +305,14 @@ export function compile(d) {
               end = Math.min(b, e)
             if (end - t < 0.001) continue
             const q = panels[k]
+            if (p.piece !== q.piece) continue
             if (end <= 0 || t >= line.l) continue
             if (!side) continue
             const start = line.at(t),
               stop = line.at(end)
             p.edges.push({ to: q, i, side: -side })
             q.edges.push({ to: p, i, side })
-            segments.push({ p, start, stop })
+            segments.push({ p, q, side, start, stop })
           }
       }
     return segments
@@ -300,6 +336,7 @@ export function compile(d) {
           .multiply(new Matrix4().makeRotationAxis(dir, (-side * f.angle * Math.PI) / 180))
           .multiply(new Matrix4().makeTranslation(origin.negate()))
         if (!to.m) {
+          to.parent = { panel: p, i, side }
           to.m = m
           queue.push(to)
         } else
@@ -310,6 +347,32 @@ export function compile(d) {
       }
     }
   }
+  for (const p of panels) {
+    p.local = p.m
+  }
+  const pieces = d.paper.map((_, i) => ({ panels: panels.filter((p) => p.piece === i) }))
+  const links = []
+  function place(i) {
+    const part = pieces[i]
+    if (part.matrix) return part.matrix
+    check(!part.busy, 'Unglue a piece first to avoid a loop.')
+    part.busy = true
+    const layout = d.layout?.[i],
+      glue = layout?.glue
+    const matrix = layout ? unpack(layout.pose) : new Matrix4()
+    if (glue) {
+      place(glue.target)
+      const a = part.panels.find((p) => inside(p.poly, glue.src))
+      const b = pieces[glue.target].panels.find((p) => inside(p.poly, glue.dst))
+      check(a && b, 'The cut removes a glue point. Unglue the piece first.')
+      matrix.premultiply(b.m).multiply(a.local.clone().invert())
+      links.push([a, b])
+    }
+    part.matrix = matrix
+    for (const p of part.panels) p.m = matrix.clone().multiply(p.local)
+    return matrix
+  }
+  pieces.forEach((_, i) => place(i))
   for (const p of panels) {
     p.normal = new Vector3(0, 1, 0).transformDirection(p.m)
     p.xyz = p.points.map((v) => vec(v).applyMatrix4(p.m).multiplyScalar(scale))
@@ -324,5 +387,14 @@ export function compile(d) {
   for (const group of hinges)
     for (const h of group)
       h.line = [h.start, h.stop].map((v) => vec(v).applyMatrix4(h.p.m).multiplyScalar(scale).sub(center))
-  return { panels, hinges, center, size: bounds.getSize(new Vector3()), thickness, scale }
+  return { panels, pieces, links, hinges, center, size: bounds.getSize(new Vector3()), thickness, scale }
 }
+
+export const pack = (m) => [
+  ...new Vector3().setFromMatrixPosition(m).toArray(),
+  ...new Quaternion().setFromRotationMatrix(m).normalize().toArray(),
+]
+export const unpack = (pose) =>
+  new Matrix4()
+    .makeRotationFromQuaternion(new Quaternion().fromArray(pose, 3).normalize())
+    .setPosition(...pose.slice(0, 3))

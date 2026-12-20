@@ -1,4 +1,6 @@
 import {
+  Pipette,
+  Magnet,
   Users,
   Volume2,
   VolumeX,
@@ -36,6 +38,8 @@ import {
   FilePlus2,
 } from 'lucide'
 const shapes = {
+  dropper: Pipette,
+  smart: Magnet,
   users: Users,
   sound: Volume2,
   mute: VolumeX,

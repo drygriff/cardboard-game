@@ -1,7 +1,15 @@
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
-import { compile, clamp } from './pattern.js'
+import { clamp } from './pattern.js'
+import { rig, midpoint } from './assembly.js'
+const rad = Math.PI / 180
+export const maxTurnRate = 240 * rad
+const pose = (body) => {
+  const { x, y, z } = body.translation(),
+    q = body.rotation()
+  return [x, y, z, q.x, q.y, q.z, q.w, body.isFixed()]
+}
 export const limit = 36
 export const init = () => R.init()
 const vec = (v) => new Vector3(v.x, v.y, v.z)
@@ -38,8 +46,8 @@ export class Table {
   }
   add(d, x, z, yaw = 0, rest = false, replaces) {
     check(this.items.has(replaces) || this.items.size < limit, 'The table is full. Delete an object first.')
-    const model = compile(d)
-    const { size, panels, thickness } = model
+    const model = rig(d)
+    const { size, groups, joints } = model
     check(size.length() < 12, 'Scale this design down before placing it.')
     if (this.items.has(replaces)) {
       const p = this.items.get(replaces).body.translation()
@@ -60,41 +68,71 @@ export class Table {
       y = Math.min(12, y)
     }
     const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
-    const shapes = []
-    for (const { parts, xyz, normal } of panels) {
-      for (const part of parts) {
-        const vertices = []
-        for (const dir of [1, -1])
-          for (const i of part)
-            vertices.push(
-              ...xyz[i]
-                .clone()
-                .addScaledVector(normal, (dir * thickness) / 2)
-                .toArray(),
-            )
-        const collider = R.ColliderDesc.convexHull(new Float32Array(vertices))
-        if (collider) shapes.push(collider.setDensity(1.2).setFriction(0.72).setRestitution(0.12))
-      }
-    }
-    check(shapes.length, 'This shape is too thin. Try a wider cut.')
-    const body = this.world.createRigidBody(
-      R.RigidBodyDesc.dynamic()
-        .setTranslation(x, y, z)
-        .setRotation(rotation)
-        .setAngularDamping(1.08)
-        .setLinearDamping(0.22)
-        .setCcdEnabled(true),
-    )
+    const bodies = [],
+      motors = []
     try {
-      for (const shape of shapes) this.world.createCollider(shape, body)
+      for (const g of groups) {
+        const point = g.position
+          .clone()
+          .applyQuaternion(rotation)
+          .add(new Vector3(x, y, z))
+        const body = this.world.createRigidBody(
+          R.RigidBodyDesc.dynamic()
+            .setTranslation(...point.toArray())
+            .setRotation(rotation.clone().multiply(g.rotation))
+            .setAngularDamping(1.08)
+            .setLinearDamping(0.22)
+            .setCcdEnabled(true),
+        )
+        bodies.push(body)
+        for (const { parts, xyz, normal } of g.panels)
+          for (const part of parts) {
+            const vertices = []
+            for (const dir of [1, -1])
+              for (const i of part)
+                vertices.push(
+                  ...xyz[i]
+                    .clone()
+                    .addScaledVector(normal, (dir * g.thickness) / 2)
+                    .toArray(),
+                )
+            const collider = R.ColliderDesc.convexHull(new Float32Array(vertices))
+            if (collider)
+              this.world.createCollider(collider.setDensity(1.2).setFriction(0.72).setRestitution(0.12), body)
+          }
+        check(body.numColliders() > 0, 'This shape is too thin. Try a wider cut.')
+      }
+      for (const { a, b, axis, anchor, hinge, angle } of joints) {
+        const desc = R.JointData.revolute(
+          anchor.clone().sub(groups[a].center),
+          anchor.clone().sub(groups[b].center),
+          axis,
+        )
+        const joint = this.world.createImpulseJoint(desc, bodies[a], bodies[b], true)
+        joint.setContactsEnabled(false)
+        const half = Math.min(179.95, (hinge.max - hinge.min) / 2) * rad
+        joint.setLimits(-half, half)
+        if (hinge.powered) {
+          joint.setMotorMaxForce(100)
+          motors.push({
+            joint,
+            a,
+            b,
+            half,
+            speed: hinge.speed * rad,
+            pos: clamp((angle - midpoint(hinge)) * rad, -half, half),
+            sign: 1,
+          })
+        }
+      }
     } catch (e) {
-      this.world.removeRigidBody(body)
+      for (const body of bodies) this.world.removeRigidBody(body)
       throw e
     }
-    if (rest) body.sleep()
+    if (rest) for (const body of bodies) body.sleep()
     if (replaces) this.remove(replaces)
     const id = ++this.serial
-    this.items.set(id, { id, d, model, size, body })
+    this.items.set(id, { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length })
     this.revision++
     return id
   }
@@ -102,7 +140,7 @@ export class Table {
     const item = this.items.get(id)
     if (!item) return
     if (item.held) this.release(item.held)
-    this.world.removeRigidBody(item.body)
+    for (const body of item.bodies) this.world.removeRigidBody(body)
     this.items.delete(id)
     this.revision++
   }
@@ -111,7 +149,7 @@ export class Table {
     if (!hand) return
     this.hands.delete(user)
     delete hand.item.held
-    hand.item.body.setAngularDamping(1.08)
+    hand.body.setAngularDamping(1.08)
   }
   // Only the host stores undo records. A client can restore its own most recent
   // deletion, but cannot choose another player's object or supply a pose.
@@ -124,11 +162,16 @@ export class Table {
       const history = this.deleted.get(user)
       const entry = history?.at(-1)
       check(entry, 'Nothing to restore.')
-      const id = this.add(entry.d, entry.position.x, entry.position.z)
-      const { body } = this.items.get(id)
-      body.setRotation(entry.rotation, true)
-      body.setTranslation(entry.position, true)
-      if (entry.pinned) body.setBodyType(R.RigidBodyType.Fixed, true)
+      const id = this.add(entry.d, entry.poses[0][0], entry.poses[0][2])
+      const item = this.items.get(id)
+      item.running = entry.running
+      item.bodies.forEach((body, i) => {
+        const [x, y, z, a, b, c, w, pin] = entry.poses[i]
+        body.setRotation({ x: a, y: b, z: c, w }, true)
+        body.setTranslation({ x, y, z }, true)
+        if (pin) body.setBodyType(R.RigidBodyType.Fixed, true)
+      })
+      item.motors.forEach((motor, i) => Object.assign(motor, entry.phases[i]))
       history.pop()
       if (!history.length) this.deleted.delete(user)
       return id
@@ -148,7 +191,10 @@ export class Table {
     }
     const item = this.items.get(m?.id)
     if (!item) return
-    const { body, id } = item
+    const { id } = item
+    const index = m.part ?? 0
+    check(Number.isInteger(index) && index >= 0 && index < item.bodies.length)
+    const body = item.bodies[index]
     if (m.type === 'copy') {
       const p = body.translation()
       return this.add(item.d, p.x + (p.x > 5 ? -1 : 1) * item.size.x, p.z + 0.4)
@@ -158,13 +204,19 @@ export class Table {
       const history = this.deleted.get(user) || []
       history.push({
         d: item.d,
-        position: body.translation(),
-        rotation: body.rotation(),
-        pinned: body.isFixed(),
+        poses: item.bodies.map(pose),
+        running: item.running,
+        phases: item.motors.map(({ pos, sign }) => ({ pos, sign })),
       })
       if (history.length > 20) history.shift()
       this.deleted.set(user, history)
       return this.remove(id)
+    }
+    if (m.type === 'power' && item.motors.length) {
+      item.running = !item.running
+      for (const { joint } of item.motors) joint.setMotorMaxForce(item.running ? 100 : 0)
+      for (const b of item.bodies) b.wakeUp()
+      return
     }
     if (m.type === 'pin') {
       this.release(user)
@@ -178,46 +230,95 @@ export class Table {
       this.release(user)
       item.held = user
       body.setAngularDamping(18)
-      this.hands.set(user, { item, target: vec(body.translation()) })
+      this.hands.set(user, { item, body, turn: new Vector3(), target: vec(body.translation()) })
     }
-    if (m.type === 'move' && item.held === user && coords(m.p, 3)) {
+    if (m.type === 'move' && item.held === user && this.hands.get(user)?.body === body && coords(m.p, 3)) {
       const [x, y, z] = m.p
       this.hands.get(user).target.set(clamp(x, -10, 10), clamp(y, 0.06, 10), clamp(z, -10, 10))
       if (!coords(m.axis, 3)) return
-      const axis = new Vector3(...m.axis)
-      const rot = new Quaternion().setFromAxisAngle(
-        axis.clone().normalize(),
-        Math.min(axis.length(), Math.PI / 2),
-      )
-      body.setRotation(rot.multiply(new Quaternion().copy(body.rotation())), true)
-      body.setAngvel(zero, true)
+      // Keep at most 50 ms of motion. Neither high polling rates nor a burst
+      // of guest commands can bypass the fixed-step angular speed limit.
+      this.hands
+        .get(user)
+        .turn.add(new Vector3(...m.axis))
+        .clampLength(0, maxTurnRate * 0.05)
     }
   }
   step() {
-    for (const {
-      item: { body },
-      target,
-    } of this.hands.values()) {
+    for (const item of this.items.values())
+      if (item.running) {
+        for (const motor of item.motors) {
+          const { half, joint, speed, a, b } = motor
+          motor.pos += motor.sign * speed * this.world.timestep
+          if (Math.abs(motor.pos) >= half) {
+            motor.pos = Math.sign(motor.pos) * half
+            motor.sign = -Math.sign(motor.pos)
+          }
+          joint.configureMotorPosition(motor.pos, 1200, 60)
+          item.bodies[a].wakeUp()
+          item.bodies[b].wakeUp()
+        }
+      }
+    for (const hand of this.hands.values()) {
+      const { body, target, turn } = hand
+      hand.before = new Quaternion().copy(body.rotation()).normalize()
+      const delta = turn.clone().clampLength(0, maxTurnRate * this.world.timestep)
+      turn.sub(delta)
+      body.setAngvel(delta.divideScalar(this.world.timestep), true)
       const vel = target.clone().sub(vec(body.translation())).multiplyScalar(17).clampLength(0, 17)
       vel.y += 14 / 60
       body.setLinvel(vel, true)
     }
     this.world.step()
-    for (const { body } of this.items.values()) {
-      const p = body.translation()
-      if (!(Math.abs(p.x) < 14 && Math.abs(p.z) < 14 && p.y > -2 && p.y < 28)) {
-        body.setTranslation({ x: 0, y: 5, z: 0 }, true)
-        body.setAngvel(zero, true)
-        body.setLinvel(zero, true)
+    for (const { body, before, item } of this.hands.values()) {
+      // Asymmetric inertia and contacts can turn a body farther during the solve.
+      const q = new Quaternion().copy(body.rotation()).normalize()
+      const angle = before.angleTo(q),
+        limit = maxTurnRate * this.world.timestep
+      if (angle > limit) {
+        const limited = before.slerp(q, limit / angle)
+        const i = item.bodies.indexOf(body)
+        // Rotate about the pinned hinge rather than pulling the seam apart.
+        const pinned = item.model.joints.find(
+          ({ a, b }) => (a === i && item.bodies[b].isFixed()) || (b === i && item.bodies[a].isFixed()),
+        )
+        if (pinned) {
+          const k = pinned.a === i ? pinned.b : pinned.a
+          const fixed = item.bodies[k]
+          const offset = (n) => pinned.anchor.clone().sub(item.model.groups[n].center)
+          const pivot = offset(k).applyQuaternion(fixed.rotation()).add(fixed.translation())
+          body.setTranslation(pivot.sub(offset(i).applyQuaternion(limited)), true)
+        }
+        body.setRotation(limited, true)
       }
+      const actual = vec(body.angvel())
+      if (actual.length() > maxTurnRate) body.setAngvel(actual.setLength(maxTurnRate), true)
     }
+    for (const item of this.items.values())
+      if (
+        item.bodies.some((body) => {
+          const p = body.translation()
+          return !(Math.abs(p.x) < 14 && Math.abs(p.z) < 14 && p.y > -8 && p.y < 28)
+        })
+      ) {
+        if (item.held) this.release(item.held)
+        item.bodies.forEach((body, i) => {
+          const g = item.model.groups[i]
+          body.setTranslation(g.position.clone().add(new Vector3(0, 7, 0)), true)
+          body.setRotation(g.rotation, true)
+          body.setAngvel(zero, true)
+          body.setLinvel(zero, true)
+        })
+      }
   }
   frame() {
-    return Array.from(this.items.values(), ({ id, body, held }) => {
-      const { x, y, z } = body.translation(),
-        q = body.rotation()
-      return [id, x, y, z, q.x, q.y, q.z, q.w, body.isFixed(), held || '']
-    })
+    return Array.from(this.items.values(), ({ id, body, bodies, held, running }) => [
+      id,
+      ...pose(body),
+      held || '',
+      bodies.slice(1).map(pose),
+      running,
+    ])
   }
   dispose() {
     this.world.free()
