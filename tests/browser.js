@@ -9,6 +9,7 @@ try {
   assert.equal(await p.textContent('#selection b'), 'Little cottage')
   await p.keyboard.press('e')
   assert.equal(await p.inputValue('#title'), 'Little cottage')
+  assert.equal(await p.textContent('.objectOptions output'), '100%')
   await p.screenshot({ path: 'qa/cottage.png' })
   await p.click('.steps [data-cmd=folds]')
   await p.click('#foldDetails')

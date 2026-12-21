@@ -5,6 +5,7 @@ import { tag, labels } from './motion.js'
 import { interpret, normalize } from './vocabulary.js'
 import { graph, findPanel, pointLabel, toolPoints, targetPoint, suggestCreases } from './features.js'
 import { anatomy, animateBody } from './anatomy.js'
+import { atFullSize } from './examples.js'
 
 export function pellet() {
   const d = sheet()
@@ -256,10 +257,9 @@ export function examplesForDescription(kind) {
         [634, 297, 765, 297],
         [285, 322, 320, 290],
       ]
-  return {
+  const pattern = {
     ...d,
     name: person ? 'Paper pal' : 'Patch',
-    // The cottage door is 118 sheet units tall at 1.62 scale.
     scale: 0.3,
     stand: true,
     paper: cut(
@@ -286,4 +286,5 @@ export function examplesForDescription(kind) {
       : [[720, 234]]
     ).map((p) => ({ p: [p, [p[0], p[1] + 4]], w: 14, c: '#382416' })),
   }
+  return person ? atFullSize(pattern) : pattern
 }

@@ -17,7 +17,9 @@ test('a description resolves once, supports traits and aliases, and preserves ha
   const d = person()
   d.folds[3].angle = 18
   d.folds[3].hinge = { min: 10, max: 65, powered: false }
-  d.folds.push({ a: [420, 546], b: [496, 546], angle: 12 })
+  const knee = d.folds[6]
+  const below = ([x, y]) => [x, y + 2]
+  d.folds.push({ a: below(knee.a), b: below(knee.b), angle: 12 })
   const r = describe(d, 'a fast jumping knight')
   assert.equal(r.description.kind, 'person')
   const t = tag(r, 'creature')

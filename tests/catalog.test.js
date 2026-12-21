@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { combine } from '../src/shapes.js'
 import { bounds } from '../src/assembly.js'
-import { sheet, compile } from '../src/pattern.js'
+import { sheet, compile, dist } from '../src/pattern.js'
 import {
   changeFolder,
   readLibrary,
@@ -93,9 +93,18 @@ test('all starter objects use table designs and creature examples fit the cottag
   const starters = builtins().map((e) => e.design)
   assert.equal(starters.length, 14)
   for (const [d] of examples()) assert.ok(starters.some((a) => json(a) === json(d)))
-  const doorHeight = 118 * compile(starters[0]).scale
+  const [cottage, person] = starters
+  assert.equal(cottage.scale, 1)
+  assert.equal(person.scale, 1)
+  const door = cottage.folds.find((f) => f.hinge)
+  const doorHeight = dist(door.a, door.b) * compile(cottage).scale
   const [pal, dog, skitter] = starters.slice(1, 4).map((d) => compile(d).size.y)
   assert.ok(pal < doorHeight && pal > doorHeight * 0.8 && dog < pal && skitter < pal)
+  // The previous 30% person and 162% cottage already fit together on the table.
+  assert.ok(Math.abs(pal - 546 * 0.3 * 0.0068) < 1e-9)
+  assert.ok(Math.abs(doorHeight - 118 * 1.62 * 0.0068) < 1e-9)
+  assert.equal(compile(person).thickness, compile({ ...sheet(), scale: 0.3 }).thickness)
+  assert.equal(compile(cottage).thickness, compile({ ...sheet(), scale: 1.62 }).thickness)
 })
 test('every pair of built-ins combines without dropping a crease or overlapping in Fold', () => {
   const list = builtins()

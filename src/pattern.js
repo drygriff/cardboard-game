@@ -7,6 +7,9 @@ import { Matrix4, Vector3, Box3, Quaternion } from 'three'
 export const maxFolds = 64
 export const W = 1000,
   H = 760
+const minScale = 0.3,
+  maxScale = 2.5
+export const sheetThickness = (d) => (d.baseThickness ?? 0.065) * Math.sqrt(d.scale)
 export const rect = (x, y, w, h) => [
   [x, y],
   [x + w, y],
@@ -84,8 +87,12 @@ export function validate(d) {
       d.name.length <= 36 &&
       typeof d.stand === 'boolean' &&
       Number.isFinite(d.scale) &&
-      d.scale >= 0.3 &&
-      d.scale <= 2.5,
+      d.scale >= minScale &&
+      d.scale <= maxScale &&
+      (d.baseThickness == null ||
+        (Number.isFinite(d.baseThickness) &&
+          d.baseThickness >= sheetThickness({ scale: minScale }) &&
+          d.baseThickness <= sheetThickness({ scale: maxScale }))),
   )
   check(
     Array.isArray(d.paper) && d.paper.length && d.paper.length <= 24,
@@ -440,7 +447,7 @@ export function poseFrame(d, base) {
 function posePanels(d, panels, hinges) {
   const bounds = new Box3()
   const scale = 0.0068 * d.scale,
-    thickness = 0.065 * Math.sqrt(d.scale)
+    thickness = sheetThickness(d)
   // Walking shared edges propagates parent rotations to nested flaps, independent of drawing order.
   for (const root of panels) {
     if (root.m) continue

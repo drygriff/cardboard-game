@@ -673,22 +673,27 @@ export class Editor {
       for (const seg of group) {
         c.lineWidth = 2.2 / z
         c.strokeStyle = i === this.active ? '#903725' : '#382319'
-        c.setLineDash([8 / z, 5 / z])
+        const dash = Math.min(8 / z, dist(seg.start, seg.stop) / 4)
+        c.setLineDash([dash, dash * 0.625])
         trace(c, [seg.start, seg.stop])
         c.stroke()
         c.setLineDash([])
       }
       if (!group.length) continue
       const { start: a, stop: b } = group[0]
+      // On small patterns the numbered circles can cover entire limbs.
+      // Keep the dashed creases visible until there's room for legible numbers.
+      const radius = Math.min(11, (dist(a, b) * z) / 3)
+      if (radius < 8) continue
       const u = (a[0] + b[0]) / 2,
         v = (a[1] + b[1]) / 2
       c.beginPath()
-      c.arc(u, v, 11 / z, 0, 7)
+      c.arc(u, v, radius / z, 0, 7)
       c.fillStyle = i === this.active ? '#ffca4a' : '#fff6de'
       c.fill()
       c.stroke()
       c.fillStyle = '#382319'
-      c.font = '900 ' + 13 / z + 'px Nunito'
+      c.font = '900 ' + (radius + 2) / z + 'px Nunito'
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.fillText(i + 1, u, v)

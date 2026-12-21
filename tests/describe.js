@@ -22,6 +22,8 @@ try {
   await click('[data-cmd=load]')
   await click('[data-example=person]')
   await click('.steps [data-cmd=pattern]')
+  assert.equal(await p.textContent('.objectOptions output'), '100%')
+  await snap('person-pattern')
   await click('[data-tools=More]')
   await click('[data-draw=erase]')
   await click('[data-cmd=eraseAll]')

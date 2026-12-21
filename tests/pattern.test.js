@@ -67,6 +67,8 @@ test('starter nets round-trip and generate finite geometry and active hinges', (
 })
 test('rejects oversized and invalid patterns', () => {
   assert.throws(() => compile({ ...sheet(), scale: Infinity }))
+  for (const baseThickness of [NaN, -1, 0, 1, '0.065'])
+    assert.throws(() => compile({ ...sheet(), baseThickness }))
   assert.throws(() => compile({ ...sheet(), folds: Array(100).fill(vertical(300)) }))
   assert.throws(() => compile({ ...sheet(), ink: [{ c: 'red', w: 5, p: [[1, 1]] }] }))
 })

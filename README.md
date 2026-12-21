@@ -63,7 +63,9 @@ Click **Library** or press **L** on the table. Click or tap a thumbnail to place
 
 Search by name, description, folder or label. Filter by **My designs**, **Built-in** or a folder. Placing a design leaves your editor draft and saved copy untouched. Paper pal and Patch arrive as active creatures. Personal saves keep their own behaviour.
 
-Use the pencil beside a design to open it in the editor. Choose **Manage** or click the folder in the editor for the full library. **Built-in** contains the six objects from the starting table, Paper pal, Patch, Skitter, Sword, Basketball, Basketball hoop, Soccer ball and Soccer goal. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
+Use the pencil beside a design to open it in the editor. Choose **Manage** or click the folder in the editor for the full library. **Built-in** contains the six objects from the starting table, Paper pal, Patch, Skitter, Sword, Basketball, Basketball hoop, Soccer ball and Soccer goal.
+
+Paper pal and Little cottage both start at **100% Size**. Paper pal fits under the cottage door. Set both to the same percentage to keep that fit. The previews frame each design individually. In Cut, zoom in to see the numbers on short creases without changing the size on the table.
 
 - **Open** a design by clicking its picture or name. This replaces the current sheet. Undo brings the old sheet back.
 - **Add** puts an independent copy alongside your cutout. It keeps the ink, crease groups, hinge settings, glue, clips, labels and embedded payloads. Use **Fold → Arrange & glue** to attach the pieces. Both designs share the sheet's Size and Upright settings. Where two labels have the same behaviour, the first one controls the combined object.

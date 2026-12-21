@@ -1,4 +1,4 @@
-import { sheet, rect, oval, cut } from './pattern.js'
+import { sheet, rect, oval, cut, sheetThickness, W, H } from './pattern.js'
 import clip from 'polygon-clipping'
 
 const ivory = '#fff2d2',
@@ -14,6 +14,20 @@ function craft(name, scale, stand, outline) {
     fill: (c, p) => d.ink.push({ c, w: 0, p }),
     pen: (c, w, ...p) => d.ink.push({ c, w, p }),
     fold: (a, b, angle) => d.folds.push({ a, b, angle }),
+  }
+}
+// Bake a template's size into its cut pattern before adding layouts or labels.
+// Keep the same stock so the folded surfaces and colliders stay in place.
+export function atFullSize(d) {
+  const point = ([x, y]) => [W / 2 + (x - W / 2) * d.scale, H / 2 + (y - H / 2) * d.scale]
+  return {
+    ...d,
+    scale: 1,
+    baseThickness: sheetThickness(d),
+    ...(d.base && { base: point(d.base) }),
+    paper: d.paper.map((poly) => poly.map((ring) => ring.map(point))),
+    folds: d.folds.map((f) => ({ ...f, a: point(f.a), b: point(f.b) })),
+    ink: d.ink.map((s) => ({ ...s, p: s.p.map(point), w: s.w * d.scale })),
   }
 }
 function cottage() {
@@ -82,7 +96,7 @@ function cottage() {
   fold([460, 194.5], [677, 194.5], -77.68)
   fold([374, 393], [374, 511], 35)
   d.folds.at(-1).hinge = { min: 0, max: 110, powered: false }
-  return d
+  return atFullSize(d)
 }
 function pine(scale) {
   const side = [
