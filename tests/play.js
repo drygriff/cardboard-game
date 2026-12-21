@@ -12,7 +12,7 @@ const save = async () => {
 }
 async function library(name) {
   await click('#browse')
-  await click('[aria-label="Open ' + name + '"]')
+  await click('[aria-label="Edit ' + name + '"]')
 }
 try {
   await click('#settings')

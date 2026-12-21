@@ -56,6 +56,7 @@
         </div>
       </header>
       <div id="people" hidden></div>
+      <aside class="paper" id="shelf" aria-label="Place from library" hidden></aside>
       <section id="pilot" class="paper" hidden>
         <div class="row"><b id="pilotName"></b><span id="moveState"></span></div>
         <div class="row">
@@ -129,7 +130,7 @@
               <path d="m16 19 1 10m7-10-1 10" fill="none" /></svg
             >Delete
           </button>
-          <button class="tool" id="browse" title="Design library (L)">
+          <button class="tool" id="browse" title="Place from library (L)" aria-controls="shelf" aria-expanded="false">
             <svg viewBox="0 0 40 40">
               <path fill="#ffb43c" d="M3 33V9q0-3 3-3h10l4 5h13q3 0 3 3v19Z"/>
               <path fill="#fff4d5" d="m8 25 1-10 21-2 1 12Z"/>

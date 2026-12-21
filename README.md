@@ -4,11 +4,11 @@
 
 A 3D cardboard sandbox for one to four players. It opens on a solo worktable. All six starter pieces use editable patterns. Try pinning the cottage wall with **2**, then hit **1** and drag its green door. Double-click the cottage to see the hinge on Fold 6.
 
-**Try a creature** with **Library → Skitter → Place object → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
+**Try a creature** with **Library → Skitter → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
 
 ## Cut → Fold → Describe
 
-Try **Library → Paper pal**, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
+Click the pencil beside **Paper pal** in the library, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
 
 In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. You can also go straight to Save or Place. A description is optional.
 
@@ -59,7 +59,11 @@ Ink, erased areas, creases, keyed angles and anchored labels travel with their p
 
 ## Design library
 
-Open **Library** on the table with **L**, or click the folder in the editor. Search by name, description, folder or label. **Built-in** contains the six objects from the starting table, Paper pal, Patch, Skitter, Sword, Basketball, Basketball hoop, Soccer ball and Soccer goal. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
+Click **Library** or press **L** on the table. Click or tap a thumbnail to place an independent copy nearby. With a mouse, drag the thumbnail onto the mat to choose the spot. The library stays open so you can add more objects. Press **L** or **Esc** to close it. On narrow screens, swipe across the designs.
+
+Search by name, description, folder or label. Filter by **My designs**, **Built-in** or a folder. Placing a design leaves your editor draft and saved copy untouched. Paper pal and Patch arrive as active creatures. Personal saves keep their own behaviour.
+
+Use the pencil beside a design to open it in the editor. Choose **Manage** or click the folder in the editor for the full library. **Built-in** contains the six objects from the starting table, Paper pal, Patch, Skitter, Sword, Basketball, Basketball hoop, Soccer ball and Soccer goal. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
 
 - **Open** a design by clicking its picture or name. This replaces the current sheet. Undo brings the old sheet back.
 - **Add** puts an independent copy alongside your cutout. It keeps the ink, crease groups, hinge settings, glue, clips, labels and embedded payloads. Use **Fold → Arrange & glue** to attach the pieces. Both designs share the sheet's Size and Upright settings. Where two labels have the same behaviour, the first one controls the combined object.
@@ -127,7 +131,7 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 
 ## Play with objects
 
-Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. When opening Paper pal, press Enter on **person** before placing it. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
+Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
 
 In **Advanced → Labels**, give a Ball or Throwable and a Target the same **Preferred match** word. People favour that pair but can still aim at other targets. Leave the field blank for no preference.
 

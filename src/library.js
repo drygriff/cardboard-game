@@ -54,7 +54,25 @@ const folderOptions = (folders, selected) =>
     )
     .join('')
 
+export function matching(entries, starters, scope, query) {
+  return [...entries, ...starters].filter(({ design: d, folder, builtin }) => {
+    if (
+      (scope === 'builtins' && !builtin) ||
+      (scope === 'mine' && builtin) ||
+      (scope.startsWith('folder:') && folder !== scope.slice(7))
+    )
+      return false
+    return [d.name, d.description?.text, folder, ...(d.labels ?? []).map((t) => t.word)]
+      .join(' ')
+      .toLowerCase()
+      .includes(query)
+  })
+}
+
 export class DesignLibrary {
+  get starters() {
+    return (this.templates ??= builtins())
+  }
   constructor(editor) {
     this.editor = editor
     this.el = $('#library')
@@ -109,7 +127,6 @@ export class DesignLibrary {
   show() {
     try {
       this.data = readLibrary(localStorage)
-      this.starters ??= builtins()
       this.editor.description.pause()
       this.editor.animator.stop()
       this.scope = 'all'
@@ -205,18 +222,7 @@ export class DesignLibrary {
     list.scrollTop = 0
     const query = $('#findDesign').value.trim().toLowerCase()
     const sort = $('#sortDesigns').value
-    const entries = [...this.data.entries, ...this.starters].filter(({ design: d, folder, builtin }) => {
-      if (
-        (this.scope === 'builtins' && !builtin) ||
-        (this.scope === 'mine' && builtin) ||
-        (this.folder && folder !== this.folder)
-      )
-        return false
-      return [d.name, d.description?.text, folder, ...(d.labels ?? []).map((t) => t.word)]
-        .join(' ')
-        .toLowerCase()
-        .includes(query)
-    })
+    const entries = matching(this.data.entries, this.starters, this.scope, query)
     if (sort === 'name') entries.sort((a, b) => a.design.name.localeCompare(b.design.name))
     if (sort === 'folds') entries.sort((a, b) => b.design.folds.length - a.design.folds.length)
     if (!entries.length) {

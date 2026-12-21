@@ -5,6 +5,7 @@ import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
 import { Room, valid } from './net.js'
 import { $, icons, icon, toast } from './icons.js'
+import { Shelf } from './shelf.js'
 import { Editor } from './editor.js'
 import { clamp } from './pattern.js'
 
@@ -17,6 +18,7 @@ let pilot,
   table,
   view,
   editor,
+  shelf,
   room,
   guest = false
 let requested,
@@ -145,7 +147,7 @@ function loaded(id) {
   if (drag?.id) select(drag.id, drag.part)
   else if (view.entries.has(id)) select(id)
   else if (guest) requested = id
-  if (waiting) editor.close(true)
+  if (waiting === 'editor') editor.close(true)
   waiting = false
   $('#place').disabled = false
   setTool('grab')
@@ -179,6 +181,7 @@ function act(type, id = selected, part = selectedPart) {
     return
   }
   if (['inhabit', 'edit', 'delete'].includes(type)) stopGuide()
+  if (type === 'inhabit' || type === 'edit') shelf.close()
   if (type === 'inhabit') release()
   if (type === 'edit') {
     release()
@@ -409,6 +412,13 @@ function bind() {
       return
     }
     const key = e.key.toLowerCase()
+    if (shelf.open && key === 'escape') {
+      e.preventDefault()
+      shelf.close()
+      $('#browse').focus()
+      return
+    }
+    if (e.target.closest('#shelf input, #shelf select')) return
     if (pilot.item) {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       e.preventDefault()
@@ -450,10 +460,11 @@ function bind() {
   })
   $('#browse').onclick = () => {
     release()
-    editor.show()
-    editor.library.show()
+    if (shelf.open) shelf.close()
+    else shelf.show()
   }
   $('#create').onclick = () => {
+    shelf.close()
     release()
     editor.show()
   }
@@ -486,6 +497,7 @@ function help() {
     'Playing BoardSlop',
     `<p>Drag a piece to lift it. Flick and release to throw. Keep the left button down and hold right-click to rotate. Add Shift to roll. Hold Shift to move left, right, up or down facing the camera. Scroll to zoom, even while grabbing.</p>
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
+ <p>Press L to open Library. Click a design to place a copy or drag it to a spot on the table. The pencil opens the pattern for editing.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
  <p>Creatures wander, carry things and play. People try tools and aim throws at targets. Dogs chase thrown items. Select a creature to toggle AI. Follow mouse guides it toward the pointer or a tap. Press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
@@ -791,6 +803,7 @@ function frame() {
   if (drag?.pending && performance.now() - drag.last >= 24) flushMove()
   if (!guest) syncTable()
   pilot.update(user)
+  if (pilot.item && shelf.open) shelf.close()
   if (guiding) {
     const entry = view.entries.get(guiding)
     if (editor.open || dialog.open || !entry || entry.pilot || (entry.guide && entry.guide !== user))
@@ -814,21 +827,21 @@ async function boot() {
   table = new Table()
   view = new View(canvas)
   pilot = new Pilot(view, send)
-  editor = new Editor(
-    (d, id) => {
-      if (waiting) return
-      if (guest && JSON.stringify(d).length > 134800) {
-        toast('Design too large. Simplify the pattern.')
-        return
-      }
-      waiting = true
-      $('#place').disabled = true
-      send({ type: 'place', d, id, at: [view.center.x, view.center.z + 0.65] })
-    },
-    () => {
-      view.dirty = true
-    },
-  )
+  const place = (d, id, at) => {
+    if (waiting) return toast('Waiting for the host to place the previous object.')
+    if (guest && JSON.stringify(d).length > 134800) return toast('Design too large. Simplify the pattern.')
+    waiting = at ? 'shelf' : 'editor'
+    $('#place').disabled = true
+    send({ type: 'place', d, id, at: at ?? [view.center.x, view.center.z + 0.65] })
+  }
+  editor = new Editor(place, () => {
+    view.dirty = true
+  })
+  shelf = new Shelf(editor, view, (d, at) => {
+    release()
+    stopGuide()
+    place(d, undefined, at)
+  })
   bind()
   tick.last = performance.now()
   setInterval(tick, 1000 / 60)

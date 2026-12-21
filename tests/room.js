@@ -69,6 +69,16 @@ try {
   await guest.waitForTimeout(500)
   await count(guest, 0)
   await count(late, 0)
+  await guest.click('#browse')
+  await guest.click('[aria-label="Place Basketball"]')
+  await guest.waitForFunction(() => document.querySelector('#selection b').innerText === 'Basketball')
+  await guest.keyboard.press('Escape')
+  await count(host, 1)
+  await count(late, 1)
+  await guest.keyboard.press('Delete')
+  await guest.waitForSelector('#selection', { state: 'hidden' })
+  await count(host, 0)
+  console.log('Guest library drop synced to all players without opening the editor')
   await guest.click('#create')
   await draw(guest, 'rect', [
     [200, 195],

@@ -27,6 +27,7 @@ The Git repository is the cardboard-game directory. The display name is BoardSlo
 | `primitives.js`, `primitive-tool.js` | Generate editable solid nets and grouped fold angles, preview and place them on the sheet. |
 | `selection.js`, `grid.js` | Cut selection, sheet-space movement, clipboard, grid cells and snapping. |
 | `editor.js`, `folding.js`, `controls.js` | Local undo history, cut and fold tools, group edits, numeric dragging and placement. |
+| `shelf.js` | Table library, quick placement in a visible gap, drag to the mat and shortcuts to the editor. |
 | `catalog.js`, `library.js`, `thumbnail.js`, `files.js` | Browser persistence, import validation, built-ins, folded previews and JSON downloads. |
 | `detection.js`, `replay.js` | Capture and reproduce automatic detection independently of the player's library. |
 | `animator.js`, `timeline.js`, `keyframes.js` | Clip and label editing, timeline gestures, interpolation and retiming. |
@@ -59,6 +60,8 @@ Version 1 designs are plain serializable objects. `cardboard.designs` stores a v
 ### Library and compatibility
 
 The library stores `{ version: 2, folders, entries }`. Each entry has a local ID, folder name (empty for unfiled) and a version 1 design. Load the earlier array format lazily with deterministic IDs so the first Save updates the right entry even with duplicate names. Persist an entire update with a single localStorage write. The editor keeps its save identity alongside undo history and separate from the table item ID. Keep the built-in templates, cached thumbnails and file identities out of exported designs, payloads and multiplayer data.
+
+Table placement uses a clone of the selected design and the standard host-validated place action without a replacement ID. Only the two built-in creature outlines need Describe on placement. The editor stays closed and its draft stays private. Use `node tests/shelf.js` to check placement and draft preservation, then run the room test for guest placement.
 
 Individual exports use raw design JSON. The version 1 `BoardSlop library` envelope holds folders and entries without IDs. Validate every file in a batch, including embedded payloads, before writing. Generate fresh local identities on import. Test with `node --test tests/catalog.test.js` and `node tests/library.js` after building.
 

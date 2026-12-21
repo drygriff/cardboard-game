@@ -23,6 +23,7 @@ try {
   const old = [{ ...sheet(), name: 'Old <sheet>' }, walker()]
   await p.evaluate((a) => localStorage.setItem('cardboard.designs', JSON.stringify(a)), old)
   await click('#browse')
+  await click('#manageLibrary')
   await p.waitForFunction(
     () => [...document.querySelectorAll('#cards img')].filter((i) => i.naturalWidth).length >= 6,
   )
@@ -137,6 +138,7 @@ try {
   await p.reload()
   await p.waitForSelector('#loading', { state: 'hidden' })
   await click('#browse')
+  await click('#manageLibrary')
   await click('[data-scope="folder:Buildings"]')
   // Two originals, two backup copies and the single file imported into the selected folder.
   assert.equal(await p.locator('.designCard').count(), 5)
