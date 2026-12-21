@@ -40,7 +40,7 @@ export class Pilot {
       button.onclick = (e) => this.key(key === 'Space' ? ' ' : key.toLowerCase(), e.pointerType)
     }
   }
-  key(key, pointerType) {
+  key(key, pointerType, shift = false) {
     if (!this.item) return
     const { id, carrying } = this.item
     if (key === 'escape' || key === 'i') {
@@ -57,7 +57,10 @@ export class Pilot {
     if (key === ' ' && !$('#jump').disabled) this.drive(true)
     if (key === 'g' && (carrying || (!this.item.held && !this.item.ragdoll)))
       this.send({ id, type: 'pickup' })
-    if (key === 'f' && !$('#fire').hidden) this.send({ id, type: carrying ? 'use' : 'fire' })
+    if (key === 'f' && !$('#fire').hidden) {
+      if (shift && this.throwing) this.freeThrow(innerWidth / 2, innerHeight / 2)
+      else this.send({ id, type: carrying ? 'use' : 'fire' })
+    }
     if (['w', 'a', 's', 'd'].includes(key)) {
       this.keys.add(key)
       this.drive()
@@ -84,11 +87,36 @@ export class Pilot {
   }
   down(e) {
     if (this.first && e.pointerType === 'mouse') {
-      if (e.button === 0 && document.pointerLockElement !== this.view.canvas) this.setMouseLook(true)
+      if (e.button !== 0) return
+      if (!this.mouseLook) this.setMouseLook(true)
+      else this.primary(innerWidth / 2, innerHeight / 2, e.shiftKey)
       return
     }
-    this.look = e
+    this.look = { pointerId: e.pointerId, button: e.button, x: e.clientX, y: e.clientY }
     this.view.canvas.setPointerCapture(e.pointerId)
+  }
+  up(e) {
+    const look = this.look
+    if (look?.pointerId !== e.pointerId) return
+    this.look = null
+    if (e.type === 'pointerup' && look.button === 0 && !look.dragged)
+      this.primary(e.clientX, e.clientY, e.shiftKey)
+  }
+  freeThrow(x, y) {
+    this.send({ id: this.item.id, type: 'use', aim: this.view.cast(x, y).direction.toArray() })
+  }
+  primary(x, y, shift) {
+    const { id, carrying, held, ragdoll } = this.item
+    if (held || ragdoll) return
+    const hit = this.view.hit(x, y)
+    const object = this.interactions.includes(hit) ? hit : undefined
+    if (this.throwing) {
+      if (!object || shift) this.freeThrow(x, y)
+      else this.send({ id, type: 'use', object })
+    } else if (!carrying && (object || (!hit && this.interactions.length))) {
+      this.send({ id, type: 'pickup', object: object ?? this.interactions[0] })
+    } else if (!$('#fire').hidden) this.key('f')
+    else if (carrying) this.key('g')
   }
   drive(jump = false) {
     if (!this.item) return
@@ -109,8 +137,13 @@ export class Pilot {
       return
     }
     if (!this.look || this.look.pointerId !== e.pointerId) return
-    this.turn(e.clientX - this.look.clientX, e.clientY - this.look.clientY)
-    this.look = e
+    const dx = e.clientX - this.look.x,
+      dy = e.clientY - this.look.y
+    if (!this.look.dragged && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 10 : 4)) return
+    this.look.dragged = true
+    this.turn(dx, dy)
+    this.look.x = e.clientX
+    this.look.y = e.clientY
   }
   turn(dx, dy) {
     const speed = 0.006 * sensitivity('orbit')
@@ -153,6 +186,7 @@ export class Pilot {
       }
     }
     if (!item) return
+    this.interactions = interactions ?? []
     if (this.changed && performance.now() - this.last >= 40) this.drive()
     const root = item.parts[this.root].mesh
     const q = orientation(item.model, this.root, root.quaternion)
@@ -212,6 +246,8 @@ export class Pilot {
     $('#jump').disabled = !available || !this.t.jump
     $('#rescue').disabled = !!item.held
     const use = available && (carried ? actionFor(carried.d) : tag(item.d, 'launcher')?.ammo && 'Fire')
+    this.throwing = use === 'Throw'
+    $('#throwHint').hidden = !this.throwing
     // Older room hosts don't send candidates. Keep their pickup button usable.
     const pickup = carried || focus || (!interactions && available)
     $('#interaction').hidden = !pickup && !use

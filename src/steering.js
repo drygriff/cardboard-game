@@ -45,14 +45,16 @@ export function steer(item, dt, thrown) {
   c.steering = false
   if (item.pilot) return
   c.move = [0, 0]
-  if (!c.active || !c.t.speed || (!c.guide && c.behaviour === 'off')) return
+  if (!c.active || !c.t.speed) return
+  const directed = c.guide || c.target || c.destination
+  if (!directed && c.behaviour === 'off') return
   const p = item.bodies[c.root].translation()
   if (!c.grounded && !c.onObstacle) return
   c.steering = true
   let goal = c.destination ?? c.target,
     speed = 1,
     stop = 0.13
-  if (!c.destination && !c.guide) {
+  if (!directed) {
     if (c.behaviour === 'chase' && thrown && thrown.serial !== c.finished) {
       goal = nearestSurface(thrown.item, p)
       stop = Math.max(0.26, c.radius + 0.12)
@@ -66,7 +68,10 @@ export function steer(item, dt, thrown) {
     z = goal.z - p.z,
     distance = Math.hypot(x, z)
   if (distance <= stop) {
-    if (!c.guide && !c.destination) {
+    if (goal === c.target && !c.guide) {
+      c.target = null
+      c.timer = 0.8
+    } else if (!directed) {
       if (goal === c.roam) c.timer = 0
       else if (thrown.age > 0.3) {
         c.finished = thrown.serial

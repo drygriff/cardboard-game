@@ -1643,6 +1643,7 @@ h1:has(#pilotIdentity:not([hidden])) {
     gap: 10px;
   }
   #pilotHints #zoomHint,
+  #pilotHints #throwHint,
   #pilotHints svg {
     display: none;
   }

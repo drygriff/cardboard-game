@@ -27,10 +27,17 @@ try {
   await p.waitForFunction(() => document.querySelector('#moveState').textContent === 'idle')
   assert.equal(await p.textContent('#itemName'), 'Basketball')
   await snap('choices')
-  await p.click('#pickup')
+  await p.mouse.click(724, 360)
   await aim(true)
   assert.equal(await p.textContent('#aimName'), 'Basketball hoop')
   assert.equal(await p.textContent('#fire'), 'Throw')
+  assert.equal(await p.isVisible('#throwHint'), true)
+  await p.mouse.move(300, 350)
+  await p.mouse.down()
+  await p.mouse.move(340, 350)
+  await p.mouse.move(300, 350)
+  await p.mouse.up()
+  assert.equal(await p.textContent('#pickup span'), 'Drop')
   await snap('aim')
 
   // Turning away and back changes the host's actual throw choice.
@@ -51,6 +58,7 @@ try {
   assert.ok(await p.isVisible('#aimName'))
   await p.click('#world', { position: { x: 300, y: 350 } })
   await locked()
+  assert.equal(await p.textContent('#pickup span'), 'Drop')
   await p.keyboard.press('v')
   await free()
   await p.waitForSelector('#reticle', { state: 'hidden' })
@@ -83,6 +91,38 @@ try {
   await free()
   await p.waitForSelector('#pilot', { state: 'hidden' })
   assert.ok(await p.isVisible('nav'))
+  // Under the cursor a mint item wins over the gold default. A miss with a
+  // throwable uses the camera ray even when a hoop is eligible.
+  await p.setViewportSize({ width: 1100, height: 740 })
+  await p.click('#settings')
+  await p.click('#empty')
+  await p.click('#confirm')
+  await p.click('#browse')
+  for (const [name, x, y] of [
+    ['Basketball hoop', 495, 155],
+    ['Basketball', 654, 320],
+    ['Soccer ball', 440, 345],
+    ['Skitter', 550, 400],
+  ]) {
+    await p.dragAndDrop('[aria-label="Place ' + name + '"]', '#world', { targetPosition: { x, y } })
+  }
+  await p.click('#closeShelf')
+  await p.click('#behaviour')
+  await p.click('#inhabit')
+  await p.waitForSelector('#pickup')
+  await p.waitForTimeout(2300)
+  await snap('click-choices')
+  assert.equal(await p.textContent('#itemName'), 'Basketball')
+  await p.mouse.click(353, 382)
+  await aim(true)
+  assert.equal(await p.textContent('#itemName'), 'Soccer ball')
+  await p.mouse.click(150, 205)
+  await p.waitForSelector('#fire', { state: 'hidden' })
+  await p.waitForFunction(() => document.querySelector('#itemName b').textContent === 'Basketball')
+  await p.keyboard.press('g')
+  await aim(true)
+  await p.keyboard.press('Shift+f')
+  await p.waitForSelector('#fire', { state: 'hidden' })
   assert.deepEqual(errors, [])
   console.log('Pickup and throw prompts, first-person mouse look, cursor release, fallback and exit passed.')
 } catch (e) {

@@ -77,6 +77,7 @@ export function setupCreature(item, yaw) {
     move: [0, 0],
     grounded: false,
     jump: false,
+    jumpGrace: 0,
   }
   item.ragdoll = false
 }
@@ -84,6 +85,7 @@ export function resetInput(item) {
   if (!item.creature) return
   item.creature.move = [0, 0]
   item.creature.jump = false
+  item.creature.jumpGrace = 0
 }
 export function lowest(group, body) {
   const q = body.rotation(),
@@ -119,13 +121,19 @@ export function moveCreature(item, dt, thrown) {
   if (!c.active) {
     c.grounded = c.leaping = false
     c.jump = false
+    c.jumpGrace = 0
     return 'idle'
   }
   const { root, t, chain, move, grounded, yaw } = c
   const body = item.bodies[root]
   const controlled = item.pilot || c.steering
   const moving = controlled && (move[0] !== 0 || move[1] !== 0)
-  const jumping = !!item.pilot && c.jump && grounded && t.jump > 0
+  // Keep jump eligibility for 100 ms after stepping off an edge without
+  // extending floor contact, IK, or the walking animation into the fall.
+  if (item.pilot && grounded) c.jumpGrace = 0.1
+  const jumping = !!item.pilot && c.jump && c.jumpGrace > 0 && t.jump > 0
+  if (jumping || !item.pilot) c.jumpGrace = 0
+  else if (!grounded) c.jumpGrace = Math.max(0, c.jumpGrace - dt)
   c.jump = false
   if (!c.supported) standUpright(item, dt)
   body.setAngvel({ x: 0, y: 0, z: 0 }, true)

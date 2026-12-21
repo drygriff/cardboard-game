@@ -131,7 +131,9 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 
 ## Play with objects
 
-While inhabiting, look for the **gold outline** and the object name above the controls. **G** picks up the item closest to your creature’s grip. Mint outlines mark other items within reach. While carrying a ball or throwable, the outlines switch to targets ahead. The gold target is where **F** aims. Turn or move to change the choice.
+While inhabiting, **left-click** an outlined object to pick it up. **G** picks up the gold item closest to your creature’s grip or drops what you’re holding. Mint outlines mark other items within reach. Click to swing a sword or fire a launcher. Dragging still turns the camera.
+
+When you carry a ball or throwable, the outlines switch to targets ahead. **F** aims at the gold target. Click any outlined target to choose it, or **click elsewhere to throw freely** toward your cursor. In first person, the reticle takes the place of the cursor. **Shift + click** or **Shift + F** bypasses automatic aim even when a target is directly ahead.
 
 Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
 
@@ -147,9 +149,11 @@ Select a creature to toggle **AI on** or **AI off** for this table. To change it
 
 With **AI on**, bring a small, loose item right beside a free creature. It turns to watch the item while you hold it. Let go there and the creature is likely to take a break from wandering to try it.
 
-Choose **Follow mouse** and point or tap on the table. **Click or tap an object** to ask the creature to approach it and try it once. This works even with AI off. Try a sword with Paper pal or a ball with Patch. For a shot, click a ball and then click a hoop or goal before the person throws. Creatures stop beside large or pinned objects.
+Choose **Guide** to lead a creature, even with AI off. A dotted trail points to the mint ring under the cursor. Click or tap a spot to leave a gold marker there. The creature stops following your pointer and walks to that spot. The marker disappears when it arrives.
 
-Click the bare table to cancel the interaction and lead the creature somewhere else. Dragging an object still grabs it. Choose **Stop following** or press Esc to resume the selected behaviour. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer toward a target directly, so guide them around a wall in stages.
+Nearby items get mint outlines. The one under the pointer turns gold. **Click or tap an object** to end guiding and let the creature try it once. Try a sword with Paper pal or a ball with Patch. People choose their own throw targets. Creatures stop beside large or pinned objects.
+
+Choose **Cancel guide** or press Esc to stop before clicking. Select **Guide** again to replace a destination. Dragging an object still grabs it. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer directly, so guide them around a wall in stages.
 
 A creature embedded in cardboard can recover automatically. Press **U** or click **Unstick** on a selected or inhabited creature to stand it in a nearby clear spot. If you can't click it, use **Settings → Unstick a creature** or press U with nothing selected. Release or unpin it first.
 
@@ -183,11 +187,13 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Add Shift while rotating | Roll around the camera axis with horizontal movement |
 | U | Unstick a selected or inhabited creature, or choose from a list |
 | I | Inhabit the selected creature or leave it |
-| WASD, Space | Move and jump while inhabiting |
+| WASD, Space | Move and jump while inhabiting. You can still jump for 0.1 seconds after stepping off a ledge |
 | V | Switch between third person (drag to look, scroll to zoom) and first person (move the mouse to look). Drag to look in either view on touchscreens |
 | Tab in first person | Free the cursor for the buttons, or resume mouse look |
 | R, Esc | Toggle ragdoll, leave creature. The browser may use the first Esc to free the cursor |
 | G while inhabiting | Pick up a nearby item or drop it |
+| Left click while inhabiting | Pick up an outlined item, use a held tool, aim at an outlined target or throw freely elsewhere |
+| Shift + F or Shift + left click | Throw without locking onto a target |
 | F while inhabiting | Swing, shoot, or throw toward a target ahead |
 | X on the table | Fire the selected launcher |
 | P | Toggle the selected design’s motors |

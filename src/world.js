@@ -2,7 +2,17 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
-import { play, aiHand, cancelPlay, encourage, pickupChoices, throwChoices, noticeDrop, useItem } from './play.js'
+import {
+  play,
+  aiHand,
+  cancelPlay,
+  encourage,
+  pickupChoices,
+  throwChoices,
+  noticeDrop,
+  playGrip,
+  useItem,
+} from './play.js'
 import { clearContacts, unstick } from './recovery.js'
 import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
@@ -213,7 +223,6 @@ export class Table {
   stopGuide(user) {
     for (const item of this.items.values())
       if (item.creature?.guide === user) {
-        if (item.creature.intent) cancelPlay(this, item)
         item.creature.guide = null
         item.creature.target = null
       }
@@ -229,6 +238,9 @@ export class Table {
   }
   interactions(user) {
     for (const item of this.items.values()) {
+      if (item.creature?.guide === user) {
+        return [...this.items.values()].filter((o) => !o.held && playGrip(o)).map((o) => o.id)
+      }
       if (item.pilot !== user) continue
       const hand = this.hands.get(user)
       if (hand?.carrier === item) return throwChoices(this, hand).map((o) => o.target.id)
@@ -236,9 +248,10 @@ export class Table {
     }
     return []
   }
-  pickup(user, carrier) {
-    if (carrier.carrying) return this.release(user)
-    const best = pickupChoices(this, carrier)[0]
+  pickup(user, carrier, object) {
+    if (carrier.carrying && object == null) return this.release(user)
+    const choices = pickupChoices(this, carrier)
+    const best = object == null ? choices[0] : choices.find((o) => o.item.id === object)
     check(best, 'Move closer to a Holdable item.')
     this.hold(user, carrier, best.item, best.grip, best.index)
   }
@@ -352,20 +365,34 @@ export class Table {
         check(!c.guide || c.guide === user, 'Someone is guiding this creature.')
         this.stopGuide(user)
         cancelPlay(this, item)
+        c.target = c.roam = null
         c.guide = user
       } else if (c.guide === user && m.type === 'interact') {
+        this.stopGuide(user)
         encourage(this, item, this.items.get(m.object))
       } else if (c.guide === user) {
         check(coords(m.at, 2))
-        if (m.redirect === true && c.intent) cancelPlay(this, item)
         c.target = { x: clamp(m.at[0], -11.2, 11.2), z: clamp(m.at[1], -11.2, 11.2) }
+        // Keep the last point, but release the guide so late cursor updates are ignored.
+        if (m.commit === true) c.guide = null
       }
       return
     }
     if (m.type === 'drive' || m.type === 'pickup' || m.type === 'use') {
       check(item.pilot === user, 'Inhabit this creature first.')
-      if (m.type === 'pickup') return this.pickup(user, item)
-      if (m.type === 'use') return useItem(this, user, item)
+      if (m.type === 'pickup') return this.pickup(user, item, m.object)
+      if (m.type === 'use') {
+        if (m.aim != null) {
+          check(coords(m.aim, 3) && Math.abs(Math.hypot(...m.aim) - 1) < 0.001 && m.object == null)
+          return useItem(this, user, item, undefined, m.aim)
+        }
+        if (m.object == null) return useItem(this, user, item)
+        const hand = this.hands.get(user)
+        check(hand?.carrier === item, 'Pick up an item first.')
+        const goal = throwChoices(this, hand).find((o) => o.target.id === m.object)
+        check(goal, 'Face a target within reach.')
+        return useItem(this, user, item, goal)
+      }
       check(coords(m.move, 2) && Number.isFinite(m.yaw) && Math.abs(m.yaw) <= Math.PI + 0.001)
       item.creature.move = m.move
       item.creature.yaw = m.yaw
@@ -552,6 +579,7 @@ export class Table {
         creature?.yaw ?? 0,
         creature?.behaviour ?? 'off',
         creature?.guide ?? '',
+        creature?.target ? [creature.target.x, creature.target.z] : null,
       ],
     )
   }

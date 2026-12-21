@@ -95,7 +95,7 @@ export function throwChoices(table, hand) {
     (a, b) => b.weight - a.weight,
   )
 }
-export function useItem(table, user, carrier, choice) {
+export function useItem(table, user, carrier, choice, aim) {
   const hand = table.hands.get(user)
   if (hand?.carrier !== carrier || carrier.held || carrier.ragdoll) return
   const { item, body } = hand
@@ -110,10 +110,17 @@ export function useItem(table, user, carrier, choice) {
       break
     case 'Throw': {
       const p = body.translation()
-      const goal = choice ?? throwChoices(table, hand)[0]
-      const velocity = goal
-        ? shotVelocity(p, goal, body, table.world.timestep)
-        : forward(carrier.creature).multiplyScalar(6.4).setY(4.7)
+      let velocity
+      if (aim) {
+        // Free throws follow the view direction. Only the host sets the speed and lift.
+        velocity = new Vector3(...aim).normalize().multiplyScalar(7.5)
+        velocity.y += 4.7
+      } else {
+        const goal = choice ?? throwChoices(table, hand)[0]
+        velocity = goal
+          ? shotVelocity(p, goal, body, table.world.timestep)
+          : forward(carrier.creature).multiplyScalar(6.4).setY(4.7)
+      }
       table.release(user)
       for (const b of item.bodies) {
         b.setLinvel(velocity, true)
@@ -124,10 +131,10 @@ export function useItem(table, user, carrier, choice) {
     }
   }
 }
-function playGrip(item) {
+export function playGrip(item) {
   if (item.size.length() <= 2.65) return gripFor(item, true)
 }
-function inspect(table, carrier, item) {
+function inspect(table, carrier, item, requested = false) {
   if (!item || item === carrier || item.held || item.pilot) return
   const grip = playGrip(item)
   if (!grip) return
@@ -135,7 +142,7 @@ function inspect(table, carrier, item) {
   const p = carrier.bodies[c.root].translation()
   const { point } = pointOn(item, grip)
   const range = Math.hypot(p.x - point.x, p.z - point.z)
-  if (!c.guide && (range > 15 || Math.abs(point.y - p.y) > 1.65)) return
+  if (!requested && (range > 15 || Math.abs(point.y - p.y) > 1.65)) return
   const action = actionFor(item.d)
   const dog = c.t.profile === 'dog'
   const use = c.t.profile === 'person' && action
@@ -159,24 +166,18 @@ export function cancelPlay(table, carrier) {
 
 function canPlay(carrier) {
   const c = carrier.creature
-  return c && !carrier.pilot && c.t.speed && (c.guide || c.behaviour !== 'off') && freeToMove(carrier)
+  return c && !carrier.pilot && c.t.speed && !c.guide && !c.target && freeToMove(carrier)
 }
 
-// A guide can ask for one interaction without enabling autonomous play.
-// Clicking a goal can also redirect a throw before the ball leaves the hand.
+// The click is a single request. The creature decides how to use the item.
 export function encourage(table, carrier, item) {
   const c = carrier.creature
   if (!canPlay(carrier)) throw Error('The creature needs to be free to move.')
-  if (!item || item === carrier || c.intent?.item === item) return
+  if (!item || item === carrier) return
   if (item.held) throw Error('Someone is holding this object.')
-  c.target = null
-  if (tag(item.d, 'target') && c.intent?.use === 'Throw') {
-    c.intent.target = item
-    return
-  }
-  if (c.intent) cancelPlay(table, carrier)
   // Even a pinned or oversized piece can be approached at its nearest edge.
-  c.intent = inspect(table, carrier, item) ?? { item, time: 0 }
+  c.intent = inspect(table, carrier, item, true) ?? { item, time: 0 }
+  c.intent.requested = true
 }
 
 function nearby(c, p, q) {
@@ -189,7 +190,7 @@ export function noticeDrop(table, item, body) {
   const point = body.translation()
   for (const carrier of table.items.values()) {
     const c = carrier.creature
-    if (!canPlay(carrier) || c.guide || carrier.carrying) continue
+    if (!canPlay(carrier) || c.behaviour === 'off' || c.intent?.requested || carrier.carrying) continue
     if (!nearby(c, carrier.bodies[c.root].translation(), point)) continue
     const offer = inspect(table, carrier, item)
     if (offer && table.random() < 0.9) c.intent = offer
@@ -201,22 +202,22 @@ export function play(table, carrier, dt) {
   if (!c) return
   if (carrier.swing && (carrier.swing.time += dt) >= carrier.swing.duration) carrier.swing = null
   c.destination = null
-  if (!canPlay(carrier)) {
+  const requested = c.intent?.requested
+  if (!canPlay(carrier) || (!requested && c.behaviour === 'off')) {
     if (c.intent) cancelPlay(table, carrier)
     return
   }
-  if (c.guide && !c.intent) return
   const dog = c.t.profile === 'dog'
   const owner = aiHand(carrier)
   const p = carrier.bodies[c.root].translation()
   const thrown = table.thrown
-  if (!c.guide && c.behaviour === 'chase' && thrown && c.finished !== thrown.serial) {
+  if (!requested && c.behaviour === 'chase' && thrown && c.finished !== thrown.serial) {
     if (c.intent) cancelPlay(table, carrier)
     return
   }
   if (!c.grounded) return
   // Watch a toy held nearby, but leave the player's grip alone.
-  if (!c.guide && !carrier.carrying) {
+  if (!requested && !carrier.carrying) {
     for (const hand of table.hands.values()) {
       if (hand.carrier) continue
       const q = hand.body.translation()
@@ -272,8 +273,7 @@ export function play(table, carrier, dt) {
     intent.holding = true
     intent.time = 0
     intent.until = 2 + table.random() * 2.8
-    if (intent.use === 'Throw')
-      intent.target ??= weighted(targetChoices(table, item, p), table.random)?.target
+    if (intent.use === 'Throw') intent.target = weighted(targetChoices(table, item, p), table.random)?.target
   }
   if (item.held !== owner || intent.time > intent.until) return cancelPlay(table, carrier)
   if (!intent.use) return
@@ -282,8 +282,7 @@ export function play(table, carrier, dt) {
     goal = targetChoices(table, item, p).find((g) => g.target === intent.target)
     if (goal) c.destination = { x: goal.point.x, z: goal.point.z, faceOnly: true }
   } else c.destination = { x: p.x, z: p.z, faceOnly: true }
-  // Give the guide a moment to point out a target after pickup.
-  if (intent.time < (c.guide && intent.use === 'Throw' ? 1.5 : 0.95)) return
+  if (intent.time < 0.95) return
   if (goal) {
     const bearing = goal.point.clone().sub(p).setY(0).normalize()
     if (bearing.dot(forward(c)) < 0.97) return

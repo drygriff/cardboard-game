@@ -4,6 +4,7 @@ import { lights, objectMesh, contact } from './material.js'
 import { workshop } from './bench.js'
 import { clamp } from './pattern.js'
 import { rig } from './assembly.js'
+import { GuideMarker } from './guide-marker.js'
 
 // Stamp the visible silhouette in the stencil, then draw offset copies in
 // one instanced draw. This keeps a constant-width rim even on flat cutouts.
@@ -125,7 +126,7 @@ export class View {
   hit(x, y) {
     this.cast(x, y)
     const hit = this.ray.intersectObjects(
-      [...this.entries.values()].flatMap((o) => o.parts.map((p) => p.mesh)),
+      [...this.entries.values()].flatMap((o) => o.parts.map((p) => p.mesh)).filter((m) => m.visible),
       false,
     )[0]
     this.hitPart = hit?.object.userData.part ?? 0
@@ -151,6 +152,10 @@ export class View {
     }
     for (const [id, e] of this.entries)
       if (!keep.has(id)) {
+        if (e.marker) {
+          this.scene.remove(e.marker)
+          e.marker.dots.dispose()
+        }
         for (const { mesh, spot, outline } of e.parts) {
           this.scene.remove(mesh, spot)
           outline?.dispose()
@@ -172,7 +177,8 @@ export class View {
       if (!e) continue
       e.running = row[11]
       e.held = row[9]
-      ;[e.pilot, e.clip, e.ragdoll, e.carrying, e.state, e.heading, e.behaviour, e.guide] = row.slice(12)
+      ;[e.pilot, e.clip, e.ragdoll, e.carrying, e.state, e.heading, e.behaviour, e.guide, e.target] =
+        row.slice(12)
       for (const [index, entry] of e.parts.entries()) {
         const [x, y, z, a, b, c, w, pin] = index ? row[10][index - 1] : row.slice(1, 9)
         const p = new T.Vector3(x, y, z),
@@ -187,10 +193,17 @@ export class View {
       }
     }
   }
-  draw(selected, hover, selectedPart, interactions = []) {
+  draw(selected, hover, selectedPart, interactions = [], pointer) {
+    const ray = pointer && this.cast(pointer.x, pointer.y)
     for (const [id, design] of this.entries) {
       const rank = interactions.indexOf(id)
-      const rim = rank === 0 ? this.focus : rank > 0 ? this.available : null
+      let rim = rank === 0 ? this.focus : rank > 0 ? this.available : null
+      if (ray && rim) {
+        const near = design.parts.some(
+          ({ mesh, size }) => ray.distanceToPoint(mesh.position) < size.length() / 2 + 1.15,
+        )
+        rim = near ? (hover === id ? this.focus : this.available) : null
+      }
       for (const e of design.parts) {
         if (!e.p) continue
         const { mesh, spot, size, p, q } = e
@@ -203,7 +216,7 @@ export class View {
           this.dirty = true
         }
         let tint = design.held ? 0x143a24 : e.pin ? 0x002435 : 0
-        if (rim) tint = rank === 0 ? 0x673b00 : 0x094635
+        if (rim) tint = rim === this.focus ? 0x673b00 : 0x094635
         else if (selected === id && selectedPart === mesh.userData.part) tint = 0x48270b
         else if (hover === id && this.hitPart === mesh.userData.part) tint = 0x261a09
         if (e.tint !== tint) {
@@ -218,6 +231,14 @@ export class View {
         spot.scale.set(Math.max(size.x, size.y * 0.6) * 1.66, Math.max(size.z, size.y * 0.5) * 1.58, 1)
         spot.material.opacity = clamp(1.2 - Math.max(0, y - size.y / 2) * 0.72, 0.02, 1)
         spot.rotation.z = new T.Euler().setFromQuaternion(mesh.quaternion, 'YXZ').y
+      }
+      if (design.target) {
+        if (!design.marker) this.scene.add((design.marker = new GuideMarker(design)))
+        design.marker.place(design.target, design.guide)
+        this.dirty = true
+      } else if (design.marker?.visible) {
+        design.marker.visible = false
+        this.dirty = true
       }
     }
     if (this.dirty) {

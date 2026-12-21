@@ -61,6 +61,7 @@ export function unstick(table, item) {
         grounded: false,
         onObstacle: false,
         jump: false,
+        jumpGrace: 0,
         leaping: false,
         wedged: 0,
         roam: null,
