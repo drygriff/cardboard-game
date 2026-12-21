@@ -111,7 +111,7 @@ Place the design to test gravity and collisions. The editor previews authored an
 
 ## Labels and creatures
 
-Open **Advanced → Labels**. Choose a quick button or type a word and press Enter or **Add**. Labels are local game rules. They require no AI service or API key. The first label of each kind is active. If you import another copy, use **Make active** to switch.
+Open **Advanced → Labels**. Choose a quick button or type a word and press Enter or **Add**. Labels give a design abilities, like being carried or firing a projectile. The first label of each kind is active. If you import another copy, use **Make active** to switch.
 
 | Label | Also accepts | What it does |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ npm run test:room
 
 The [development server](http://127.0.0.1:4174/) rebuilds on refresh. The room test uses four isolated browser contexts and live signaling. It covers host grabs of inhabited creatures, guest movement, ragdoll and disconnect cleanup. Set `CARDBOARD_URL` to test another deployment.
 
-Run `npm run build` before committing. GitHub Pages serves the generated `index.html` from the root of `main`. Fonts, styles, scripts and Rapier WebAssembly are embedded, so the downloaded HTML can also run solo offline in a WebGL 2 browser. See [third-party licenses](LICENSES.txt).
+For game changes, run `npm run build` before committing. [GitHub Pages](TESTING.md#github-and-pages) serves the generated `index.html` from the root of `main`. Fonts, styles, scripts and Rapier WebAssembly are embedded, so the downloaded HTML can also run solo offline in a WebGL 2 browser. See [third-party licenses](LICENSES.txt).
 
 ## Design notes
 
@@ -230,4 +230,4 @@ Run `npm run build` before committing. GitHub Pages serves the generated `index.
 - `src/editor.js` and `src/preview.js` handle local edits and preview. `src/examples.js` builds the six starting pieces with the same design format.
 - `src/world.js` owns the 60 Hz Rapier simulation. The assembly compiler in `src/assembly.js` groups rigid folds and glued panels into bodies and joins flexible ones with limited revolute joints. Thin convex prisms preserve holes. The table supports 36 objects and up to 64 creases per design, including up to 24 flexible creases. Direct hinge neighbours do not collide with each other. Closed hinge loops and cyclic glue bonds are unsupported.
 - `src/net.js` and `src/main.js` route player actions to the host. Guests receive designs on creation or join, followed by compact pose updates. Editing replaces a body only if its original is still available.
-- See [Development notes](DEVELOPMENT.md) for design direction, save compatibility, animation and creature logic, multiplayer authority, tests and the Pages release workflow.
+- See [Design principles](DESIGN.md) for how new features should fit the sandbox, [Development notes](DEVELOPMENT.md) for the implementation and [Testing](TESTING.md) for focused checks. The [agent guide](AGENTS.md) links these to common changes.
