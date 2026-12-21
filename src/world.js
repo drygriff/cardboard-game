@@ -19,10 +19,11 @@ import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js
 import {
   followGrip,
   direction,
+  aimedMuzzle,
+  maxLookPitch,
   groundCreature,
   groundIK,
   moveCreature,
-  pointOn,
   resetInput,
   setupCreature,
 } from './creatures.js'
@@ -51,6 +52,15 @@ export class Table {
     this.revision = 0
     this.items = new Map()
     this.hands = new Map()
+    // Rapier's contact filter runs inside the solver. Use only cached handles
+    // here, as querying the world in a hook would re-enter the physics engine.
+    this.carriers = new Map()
+    this.events = new R.EventQueue(true)
+    this.hooks = {
+      filterContactPair: (_, __, a, b) =>
+        this.carriers.get(a)?.has(b) || this.carriers.get(b)?.has(a) ? null : R.SolverFlags.COMPUTE_IMPULSE,
+      filterIntersectionPair: () => true,
+    }
     this.deleted = new Map()
     this.world = new R.World({ x: 0, y: -14, z: 0 })
     this.world.numSolverIterations = 6
@@ -204,6 +214,7 @@ export class Table {
     if (!hand) return
     this.hands.delete(user)
     if (hand.carrier) {
+      this.gripContacts(hand, false)
       delete hand.carrier.carrying
       hand.carrier.swing = null
     }
@@ -279,12 +290,32 @@ export class Table {
     hand.grip = grip
     hand.index = index
     carrier.carrying = hand.item.id
+    this.gripContacts(hand, true)
+  }
+  gripContacts(hand, held) {
+    // Only the connected part in the hand passes through its carrier.
+    // A loose scrap on the same sheet is still an ordinary obstacle.
+    const parts = new Set([hand.index])
+    for (const i of parts) {
+      for (const { a, b } of hand.item.model.joints) {
+        if (a === i) parts.add(b)
+        if (b === i) parts.add(a)
+      }
+      const body = hand.item.bodies[i]
+      if (held) this.carriers.set(body.handle, hand.carrier.creature.members)
+      else this.carriers.delete(body.handle)
+      for (let k = 0; k < body.numColliders(); k++)
+        body.collider(k).setActiveHooks(held ? R.ActiveHooks.FILTER_CONTACT_PAIRS : R.ActiveHooks.NONE)
+    }
   }
   launch(item) {
     const t = tag(item.d, 'launcher')
     check(t?.ammo, 'Choose a payload for the Launcher.')
     if (item.cooldown > 0) return
-    const { point, rotation } = pointOn(item, t)
+    const hand = this.hands.get(item.held)
+    const pilot = hand?.carrier?.pilot ? hand.carrier : item.pilot ? item : null
+    const reference = pilot === item ? item.creature.t : hand?.grip
+    const { point, rotation } = aimedMuzzle(item, t, pilot?.creature, reference)
     check(
       Math.abs(point.x) < 11.8 && Math.abs(point.z) < 11.8 && point.y >= -0.15 && point.y < 24,
       'Aim the muzzle inside the play area.',
@@ -432,8 +463,10 @@ export class Table {
         return useItem(this, user, item, goal)
       }
       check(coords(m.move, 2) && Number.isFinite(m.yaw) && Math.abs(m.yaw) <= Math.PI + 0.001)
+      check(m.pitch === undefined || (Number.isFinite(m.pitch) && Math.abs(m.pitch) <= maxLookPitch))
       item.creature.move = m.move
       item.creature.yaw = m.yaw
+      if (m.pitch !== undefined) item.creature.pitch = m.pitch
       item.creature.jump ||= m.jump === true
       return
     }
@@ -552,13 +585,14 @@ export class Table {
       body.setAngvel(delta.divideScalar(this.world.timestep), true)
       const vel = target.clone().sub(vec(body.translation())).multiplyScalar(17).clampLength(0, 17)
       const carrier = hand.carrier
-      if (carrier && (carrier.held || carrier.creature.tossed)) {
+      if (carrier && (carrier.held || carrier.creature.tossed || tag(hand.item.d, 'launcher'))) {
         // Correct grip error relative to the moving carrier, including in flight.
         vel.add(carrier.bodies[carrier.creature.root].linvel()).clampLength(0, 20)
       } else vel.y += 14 / 60
       body.setLinvel(vel, true)
     }
-    this.world.step()
+    if (this.carriers.size) this.world.step(this.events, this.hooks)
+    else this.world.step()
     for (const item of this.items.values()) {
       groundCreature(item, dt)
       clearContacts(this, item, dt)
@@ -626,6 +660,7 @@ export class Table {
     )
   }
   dispose() {
+    this.events.free()
     this.world.free()
   }
 }

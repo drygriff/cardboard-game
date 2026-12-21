@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { browser, errors, page } from './util.js'
+import { checkAim } from './aim.js'
 
 const p = await page()
 const snap = (name) => p.screenshot({ path: 'qa/pilot-' + name + '.png' })
@@ -123,6 +124,12 @@ try {
   await aim(true)
   await p.keyboard.press('Shift+f')
   await p.waitForSelector('#fire', { state: 'hidden' })
+  await p.keyboard.press('i')
+  await p.waitForSelector('#pilot', { state: 'hidden' })
+  await p.click('#settings')
+  await p.click('#empty')
+  await p.click('#confirm')
+  await checkAim(p)
   assert.deepEqual(errors, [])
   console.log('Pickup and throw prompts, first-person mouse look, cursor release, fallback and exit passed.')
 } catch (e) {

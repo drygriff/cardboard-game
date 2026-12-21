@@ -96,7 +96,13 @@ export function clearContacts(table, item, dt) {
     const nearby = []
     const half = item.model.groups[i].size.length() / 2 + 0.025
     table.world.collidersWithAabbIntersectingAabb(p, { x: half, y: half, z: half }, (other) => {
-      if (other.handle !== table.floor.handle && !c.members.has(other.parent()?.handle)) nearby.push(other)
+      const handle = other.parent()?.handle
+      if (
+        other.handle !== table.floor.handle &&
+        !c.members.has(handle) &&
+        table.carriers.get(handle) !== c.members
+      )
+        nearby.push(other)
       return true
     })
     for (const other of nearby) {

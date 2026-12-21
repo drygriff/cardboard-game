@@ -6,6 +6,8 @@ import { clamp, inside, compile } from './pattern.js'
 
 const up = new Vector3(0, 1, 0),
   rad = Math.PI / 180
+export const maxLookPitch = 1.36
+const lookRotation = (c) => new Quaternion().setFromEuler(new Euler(c.pitch, c.yaw, 0, 'YXZ'))
 export const yawRotation = (yaw) => new Quaternion().setFromAxisAngle(up, yaw)
 export const direction = (t) => new Quaternion().setFromEuler(new Euler(t.pitch * rad, t.yaw * rad, 0, 'YXZ'))
 export function partFor(model, label) {
@@ -25,13 +27,24 @@ export function orientation(model, index, q) {
 }
 export function pointOn(item, t) {
   const index = partFor(item.model, t)
-  const b = item.bodies[index]
-  const q = orientation(item.model, index, b.rotation())
+  const body = item.bodies?.[index]
+  const mesh = item.parts?.[index].mesh
+  const q = orientation(item.model, index, body ? body.rotation() : mesh.quaternion)
   return {
-    point: new Vector3(...t.point).applyQuaternion(q).add(b.translation()),
+    point: new Vector3(...t.point).applyQuaternion(q).add(body ? body.translation() : mesh.position),
     rotation: q.multiply(direction(t)),
     index,
   }
+}
+// The sight and the host use the same aim even between physics steps.
+// Keep the physical muzzle position and its authored angle to the grip.
+export function aimedMuzzle(item, t, look, reference) {
+  const muzzle = pointOn(item, t)
+  if (look && reference) {
+    const offset = pointOn(item, reference).rotation.invert().multiply(muzzle.rotation)
+    muzzle.rotation = lookRotation(look).multiply(offset)
+  }
+  return muzzle
 }
 export function setupCreature(item, yaw) {
   const t = tag(item.d, 'creature')
@@ -55,6 +68,25 @@ export function setupCreature(item, yaw) {
       }
     }
   }
+  // A neck can use several creases drawn in either direction. Only the
+  // component about the character's right axis can nod the head.
+  const right = new Vector3(1, 0, 0).applyQuaternion(yawRotation(t.yaw * rad))
+  const neck = []
+  for (let i = partFor(item.model, t.parts?.head ?? t); chain.get(i);) {
+    const { joint, parent, motor } = chain.get(i)
+    const fold = item.d.folds[joint.i]
+    if (motor && (fold.manualRole ?? fold.role) === 'neck') {
+      const axis = joint.axis.clone().applyQuaternion(item.model.groups[parent].rotation)
+      motor.nod = axis.dot(right) * (parent === joint.a ? 1 : -1)
+      neck.push(motor)
+    }
+    i = parent
+  }
+  const weight = Math.max(
+    1,
+    neck.reduce((sum, m) => sum + Math.abs(m.nod), 0),
+  )
+  for (const m of neck) m.nod /= weight
   item.creature = {
     t,
     hand,
@@ -74,6 +106,8 @@ export function setupCreature(item, yaw) {
       }),
     ),
     yaw: yaw + t.yaw * rad,
+    pitch: clamp(t.pitch * rad, -maxLookPitch, maxLookPitch),
+    nod: 0,
     move: [0, 0],
     grounded: false,
     jump: false,
@@ -83,6 +117,7 @@ export function setupCreature(item, yaw) {
 }
 export function resetInput(item) {
   if (!item.creature) return
+  item.creature.pitch = clamp(item.creature.t.pitch * rad, -maxLookPitch, maxLookPitch)
   item.creature.move = [0, 0]
   item.creature.jump = false
   item.creature.jumpGrace = 0
@@ -119,6 +154,9 @@ export function moveCreature(item, dt, thrown) {
   if (!c.active || c.grounded) c.tossed = false
   steer(item, dt, thrown)
   c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
+  // Ease into the look pose, softening the last part of the camera's arc.
+  const nod = item.pilot && c.supported ? 0.45 * Math.tanh((c.pitch - c.t.pitch * rad) * 1.15) : 0
+  c.nod += (nod - c.nod) * (1 - Math.exp(-14 * dt))
   if (!c.active) {
     c.grounded = c.leaping = false
     c.jump = false
@@ -313,6 +351,9 @@ export function followGrip(hand) {
   const t = hand.grip
   const i = hand.index
   const swing = hand.carrier.swing
+  // The viewpoint may itself be on a tilting neck. Aim from the pilot's
+  // absolute view angles so head motion isn't applied to the gun twice.
+  if (hand.carrier.pilot && tag(hand.item.d, 'launcher')) rotation.copy(lookRotation(hand.carrier.creature))
   if (swing) {
     const u = Math.min(swing.time / swing.duration, 1)
     const angle = u < 0.25 ? u * 1.9 : u < 0.68 ? 0.475 - (u - 0.25) * 4.7 : (-1.546 * (1 - u)) / 0.32

@@ -44,7 +44,7 @@ Use a writable location and keep the checkout for the duration of the task. Afte
 | Library, templates, reports and direct placement | `catalog.js`, `library.js`, `shelf.js`, `thumbnail.js`, `files.js`, `detection.js` | `catalog.test.js` | `library.js`, `shelf.js` |
 | Built-in objects and scale | `examples.js`, `playthings.js`, `catalog.js` | `catalog.test.js`, `pattern.test.js` | `shelf.js`, `play.js` |
 | Locomotion, guidance, contact recovery | `creatures.js`, `steering.js`, `recovery.js` | `steering.test.js`, `description.test.js` | `cut-and-guide.js` |
-| Held items, aiming, camera controls, autonomous play | `playthings.js`, `play.js`, `pilot.js` | `play.test.js`, `boardslop.test.js` | `play.js`, `cut-and-guide.js`, `pilot.js` |
+| Held items, aiming, head tilt, camera controls, autonomous play | `playthings.js`, `play.js`, `pilot.js`, `creatures.js`, `world.js` | `aim.test.js`, `play.test.js`, `boardslop.test.js` | `play.js`, `cut-and-guide.js`, `pilot.js`, `room.js` |
 | Table controls, physics and ownership | `main.js`, `world.js`, `net.js`, `view.js` | `world.test.js`, `controls.test.js` | `interactions.js`, `room.js` |
 
 For example, to check a new crease suggestion in your own checkout, run the following commands in order and stop on failure.

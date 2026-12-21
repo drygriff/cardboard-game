@@ -1,7 +1,7 @@
 import { Vector3, Euler } from 'three'
 import { actionFor } from './play.js'
 import { tag } from './motion.js'
-import { partFor, orientation } from './creatures.js'
+import { aimedMuzzle, maxLookPitch, partFor, orientation } from './creatures.js'
 import { clamp } from './pattern.js'
 import { sensitivity } from './settings.js'
 import { $ } from './icons.js'
@@ -58,6 +58,7 @@ export class Pilot {
     if (key === 'g' && (carrying || (!this.item.held && !this.item.ragdoll)))
       this.send({ id, type: 'pickup' })
     if (key === 'f' && !$('#fire').hidden) {
+      if (this.changed) this.drive()
       if (shift && this.throwing) this.freeThrow(innerWidth / 2, innerHeight / 2)
       else this.send({ id, type: carrying ? 'use' : 'fire' })
     }
@@ -125,6 +126,7 @@ export class Pilot {
       type: 'drive',
       id: this.item.id,
       yaw: this.yaw,
+      pitch: this.pitch,
       move: [down('d') - down('a'), down('s') - down('w')],
       jump,
     })
@@ -149,7 +151,7 @@ export class Pilot {
     const speed = 0.006 * sensitivity('orbit')
     const a = this.yaw - dx * speed
     this.yaw = Math.atan2(Math.sin(a), Math.cos(a))
-    this.pitch = clamp(this.pitch - dy * speed, -1.36, 1.36)
+    this.pitch = clamp(this.pitch - dy * speed, -maxLookPitch, maxLookPitch)
     this.changed = true
   }
   update(user, interactions) {
@@ -174,7 +176,7 @@ export class Pilot {
         this.root = partFor(item.model, this.t)
         this.torso = this.t.parts?.torso ? partFor(item.model, this.t.parts.torso) : this.root
         this.first = false
-        this.pitch = this.t.pitch * rad
+        this.pitch = clamp(this.t.pitch * rad, -maxLookPitch, maxLookPitch)
         this.last = 0
         this.changed = false
         this.yaw = item.heading
@@ -207,6 +209,21 @@ export class Pilot {
     camera.updateMatrixWorld()
     this.view.dirty = true
     this.controls(item, interactions)
+    if (!this.first && this.launcher) this.sight()
+  }
+  sight() {
+    // Third person orbits the torso, so the screen centre doesn't indicate
+    // the barrel direction. Project a short sight line from the muzzle.
+    const { d } = this.launcher
+    const reference = this.launcher === this.item ? this.t : tag(d, 'holdable')
+    const { point, rotation } = aimedMuzzle(this.launcher, tag(d, 'launcher'), this, reference)
+    const forward = new Vector3(0, 0, -1).applyQuaternion(rotation)
+    const distance = forward.y < 0 ? Math.min(2.5, Math.max(0, -point.y / forward.y)) : 2.5
+    point.addScaledVector(forward, distance).project(this.view.camera)
+    const ring = $('#reticle')
+    ring.hidden = Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1
+    ring.style.left = (1 + point.x) * 50 + '%'
+    ring.style.top = (1 - point.y) * 50 + '%'
   }
   controls(item, interactions) {
     const focus = this.view.entries.get(interactions?.[0])
@@ -230,22 +247,31 @@ export class Pilot {
     set('#cameraMode span', this.first ? 'Third person' : 'First person')
     set('#limp span', item.ragdoll ? 'Stand up' : 'Ragdoll')
     set('#moveState', state)
-    $('#reticle').hidden = !this.first || !(this.mouseLook || this.touch.matches)
+    const carried = this.view.entries.get(item.carrying)
+    const available = !item.ragdoll && !item.held
+    const use = available && (carried ? actionFor(carried.d) : tag(item.d, 'launcher')?.ammo && 'Fire')
+    this.launcher = use === 'Fire' ? (carried ?? item) : null
+    const ring = $('#reticle')
+    ring.style.left = ring.style.top = ''
+    ring.hidden = !this.first || !(this.mouseLook || this.touch.matches)
     $('#zoomHint').hidden = this.first
     $('#cursorHint').hidden = !this.first
     set(
       '#lookHint span',
-      !this.first ? 'Drag to look' : this.mouseLook ? 'Mouse look' : 'Click scene to look',
+      !this.first
+        ? this.launcher
+          ? 'Drag to aim'
+          : 'Drag to look'
+        : this.mouseLook
+          ? 'Mouse look'
+          : 'Click scene to look',
     )
     set('#cursorHint span', this.mouseLook ? 'Free cursor' : 'Resume look')
     for (const k of document.querySelectorAll('#moveHint kbd'))
       k.classList.toggle('pressed', this.keys.has(k.textContent.toLowerCase()))
 
-    const carried = this.view.entries.get(item.carrying)
-    const available = !item.ragdoll && !item.held
     $('#jump').disabled = !available || !this.t.jump
     $('#rescue').disabled = !!item.held
-    const use = available && (carried ? actionFor(carried.d) : tag(item.d, 'launcher')?.ammo && 'Fire')
     this.throwing = use === 'Throw'
     $('#throwHint').hidden = !this.throwing
     // Older room hosts don't send candidates. Keep their pickup button usable.

@@ -140,6 +140,10 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 
 While inhabiting, **left-click** an outlined object to pick it up. **G** picks up the gold item closest to your creature’s grip or drops what you’re holding. Mint outlines mark other items within reach. Click to swing a sword or fire a launcher. Dragging still turns the camera.
 
+**Look up or down to aim a launcher.** Drag in third person or press **V** and move the mouse in first person. Click or press **F** to fire. In third person, the white ring shows the barrel direction. Shots leave the muzzle and drop under gravity. A powered neck tilts gently with your view within its hinge limits.
+
+A held object ignores contact with its carrier until you drop it. It still hits other creatures, the table and obstacles.
+
 When you carry a ball or throwable, the outlines switch to targets ahead. **F** aims at the gold target. Click any outlined target to choose it, or **click elsewhere to throw freely** toward your cursor. In first person, the reticle takes the place of the cursor. **Shift + click** or **Shift + F** bypasses automatic aim even when a target is directly ahead.
 
 Creatures can carry each other, even in multiplayer. Describe a cutout as **person holdable** for a passenger you can pick up and drop, or **person throwable** to throw them too. You can also use **Advanced → Labels** to add Holdable or Throwable to an existing creature.

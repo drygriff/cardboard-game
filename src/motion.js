@@ -271,7 +271,8 @@ export function driveMotors(item, state, dt) {
   const mix = Math.min(1, item.age / 0.18)
   for (const m of item.motors) {
     const { half, i, mid } = m
-    const goal = (((target[i] ?? d.folds[i].angle) - mid) * Math.PI) / 180
+    const nod = m.nod ? m.nod * item.creature.nod : 0
+    const goal = (((target[i] ?? d.folds[i].angle) - mid) * Math.PI) / 180 + nod
     m.pos = m.from + (Math.max(-half, Math.min(half, goal)) - m.from) * mix
   }
   item.age += dt
