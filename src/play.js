@@ -12,9 +12,17 @@ export function actionFor(d) {
 }
 export const aiHand = (item) => 'ai:' + item.id
 export function gripFor(item, incidental = false) {
-  if (item.creature || tag(item.d, 'target') || item.bodies.some((b) => b.isFixed())) return
+  if (tag(item.d, 'target') || item.bodies.some((b) => b.isFixed())) return
   const label = tag(item.d, 'holdable')
   if (label) return label
+  // A tiny creature isn't a loose scrap. A manually added Throwable or Ball
+  // can still be carried by its torso without an explicit grip point.
+  if (item.creature) {
+    if (!throwable(item.d)) return
+    const { t } = item.creature
+    const { piece, anchor } = t.parts?.torso ?? t
+    return { piece, anchor, point: [0, 0, 0], yaw: 0, pitch: 0 }
+  }
   // Small scraps can be investigated even if the designer didn't label them.
   if (!throwable(item.d) && !tag(item.d, 'swingable') && (!incidental || item.size.length() > 1.25)) return
   return { piece: item.model.groups[0].panels[0].piece, point: [0, 0, 0], yaw: 0, pitch: 0 }
@@ -26,7 +34,7 @@ export function pickupChoices(table, carrier) {
   const { point } = carryTarget(carrier)
   const choices = []
   for (const item of table.items.values()) {
-    if (item === carrier || item.held || item.pilot) continue
+    if (item === carrier || item.held) continue
     const grip = gripFor(item)
     if (!grip) continue
     const handle = pointOn(item, grip)
@@ -122,9 +130,12 @@ export function useItem(table, user, carrier, choice, aim) {
           : forward(carrier.creature).multiplyScalar(6.4).setY(4.7)
       }
       table.release(user)
-      for (const b of item.bodies) {
-        b.setLinvel(velocity, true)
-        b.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      // Launch the entire chain together. Only the outer grip was released.
+      for (let part = item; part; part = table.items.get(part.carrying)) {
+        for (const b of part.bodies) {
+          b.setLinvel(velocity, true)
+          b.setAngvel({ x: 0, y: 0, z: 0 }, true)
+        }
       }
       table.noteThrow(item, body)
       break
@@ -132,10 +143,10 @@ export function useItem(table, user, carrier, choice, aim) {
   }
 }
 export function playGrip(item) {
-  if (item.size.length() <= 2.65) return gripFor(item, true)
+  if (item.creature || item.size.length() <= 2.65) return gripFor(item, true)
 }
 function inspect(table, carrier, item, requested = false) {
-  if (!item || item === carrier || item.held || item.pilot) return
+  if (!item || item === carrier || item.held) return
   const grip = playGrip(item)
   if (!grip) return
   const c = carrier.creature
@@ -202,6 +213,8 @@ export function play(table, carrier, dt) {
   if (!c) return
   if (carrier.swing && (carrier.swing.time += dt) >= carrier.swing.duration) carrier.swing = null
   c.destination = null
+  // Pause an autonomous carrier's action and timer while someone carries it.
+  if (carrier.held && carrier.carrying) return
   const requested = c.intent?.requested
   if (!canPlay(carrier) || (!requested && c.behaviour === 'off')) {
     if (c.intent) cancelPlay(table, carrier)
@@ -248,8 +261,7 @@ export function play(table, carrier, dt) {
   if (!table.items.has(item.id)) return cancelPlay(table, carrier)
   intent.time += dt
   if (!intent.holding) {
-    if (item.held || item.pilot || intent.time > 8 || (grip && !playGrip(item)))
-      return cancelPlay(table, carrier)
+    if (item.held || intent.time > 8 || (grip && !playGrip(item))) return cancelPlay(table, carrier)
     const surface = nearestSurface(item, p)
     const gap = Math.hypot(p.x - surface.x, p.z - surface.z)
     if (gap > Math.max(0.35, c.radius + 0.16)) {

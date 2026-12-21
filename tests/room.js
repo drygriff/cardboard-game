@@ -1,5 +1,7 @@
 import { page, browser, url, errors, count, make, draw } from './util.js'
 import assert from 'node:assert/strict'
+import { describe, examplesForDescription } from '../src/describe.js'
+import { tag } from '../src/motion.js'
 try {
   const host = await page()
   await host.click('#multi')
@@ -194,8 +196,54 @@ try {
   console.log('Guest creature movement, simultaneous host grab, ragdoll and disconnect cleanup passed')
   await count(guest, 6)
   await host.waitForFunction(() => document.querySelector('#people').innerText.includes('2/4'))
-  assert.deepEqual(errors, [])
   console.log('Room reset and guest return to solo passed')
+
+  // The remaining guest holds a smaller creature when the host lifts them.
+  await host.click('#settings')
+  await host.click('#empty')
+  await host.click('#confirm')
+  const passengers = ['Little', 'Middle'].map((name, i) => {
+    const d = describe(
+      { ...examplesForDescription('person'), name, scale: i ? 0.55 : 0.3 },
+      'person throwable',
+    )
+    tag(d, 'creature').behaviour = 'off'
+    return d
+  })
+  await late.evaluate((d) => localStorage.setItem('cardboard.designs', JSON.stringify(d)), passengers)
+  const place = async (p, name, x, y) => {
+    await p.dragAndDrop('[aria-label="Place ' + name + '"]', '#world', { targetPosition: { x, y } })
+    await p.waitForFunction((n) => document.querySelector('#selection b').textContent === n, name)
+  }
+  const holding = (p) =>
+    p.waitForFunction(() => document.querySelector('#pickup span').textContent === 'Drop')
+  await late.click('#browse')
+  await place(late, 'Little', 675, 345)
+  await late.waitForTimeout(450) // The host spaces guest placements by 400 ms.
+  await place(late, 'Middle', 615, 370)
+  await late.click('#closeShelf')
+  await late.click('#inhabit')
+  await late.waitForSelector('#pickup:visible')
+  await late.keyboard.press('g')
+  await holding(late)
+  await host.click('#browse')
+  await place(host, 'Paper pal', 545, 400)
+  await host.click('#closeShelf')
+  await host.click('#inhabit')
+  await host.waitForSelector('#pickup:visible')
+  assert.equal(await host.textContent('#itemName'), 'Middle')
+  await host.keyboard.press('g')
+  await late.waitForFunction(() => document.querySelector('#moveState').textContent === 'grabbed')
+  await host.waitForTimeout(600)
+  await host.screenshot({ path: 'qa/room-carry.png' })
+  await host.keyboard.press('Shift+f')
+  await late.waitForFunction(() => document.querySelector('#moveState').textContent === 'idle')
+  assert.equal(await late.textContent('#itemName'), 'Little')
+  assert.equal(await late.textContent('#pickup span'), 'Drop')
+  await late.keyboard.press('f')
+  await late.waitForSelector('#fire', { state: 'hidden' })
+  assert.deepEqual(errors, [])
+  console.log('A guest carried another creature through a pickup, throw and landing')
 } finally {
   await browser.close()
 }

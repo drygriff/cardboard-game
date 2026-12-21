@@ -116,6 +116,7 @@ export function moveCreature(item, dt, thrown) {
   if (!item.creature) return ''
   const c = item.creature
   c.active = freeToMove(item)
+  if (!c.active || c.grounded) c.tossed = false
   steer(item, dt, thrown)
   c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
   if (!c.active) {
@@ -126,7 +127,8 @@ export function moveCreature(item, dt, thrown) {
   }
   const { root, t, chain, move, grounded, yaw } = c
   const body = item.bodies[root]
-  const controlled = item.pilot || c.steering
+  // Pilot movement would brake a throw almost instantly. Resume on landing.
+  const controlled = !c.tossed && (item.pilot || c.steering)
   const moving = controlled && (move[0] !== 0 || move[1] !== 0)
   // Keep jump eligibility for 100 ms after stepping off an edge without
   // extending floor contact, IK, or the walking animation into the fall.

@@ -137,6 +137,10 @@ While inhabiting, **left-click** an outlined object to pick it up. **G** picks u
 
 When you carry a ball or throwable, the outlines switch to targets ahead. **F** aims at the gold target. Click any outlined target to choose it, or **click elsewhere to throw freely** toward your cursor. In first person, the reticle takes the place of the cursor. **Shift + click** or **Shift + F** bypasses automatic aim even when a target is directly ahead.
 
+Creatures can carry each other, even in multiplayer. Describe a cutout as **person holdable** for a passenger you can pick up and drop, or **person throwable** to throw them too. You can also use **Advanced → Labels** to add Holdable or Throwable to an existing creature.
+
+To make a chain, have one creature pick up a passenger, then lift that carrier with another creature. Each passenger needs its own label. Dropping or throwing the carrier keeps its grip intact. A carried player keeps their viewpoint and can move again after landing.
+
 Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
 
 In **Advanced → Labels**, give a Ball or Throwable and a Target the same **Preferred match** word. People favour that pair but can still aim at other targets. Leave the field blank for no preference.

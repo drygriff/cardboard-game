@@ -204,7 +204,7 @@ export class Table {
     }
     delete hand.item.held
     hand.body.setAngularDamping(1.08)
-    if (tossed && !hand.carrier && !hand.item.creature) {
+    if (tossed && !hand.carrier && (!hand.item.creature || playGrip(hand.item))) {
       const v = hand.body.linvel()
       if (Math.hypot(v.x, v.y, v.z) > 2.25) this.noteThrow(hand.item, hand.body)
       else noticeDrop(this, hand.item, hand.body)
@@ -212,6 +212,15 @@ export class Table {
   }
   noteThrow(item, body) {
     this.thrown = { item, body, serial: ++this.throwSerial, age: 0 }
+    const c = item.creature
+    if (c) {
+      // A thrown dog mustn't chase itself. Let the launch clear the ground
+      // even if pickup and release both happened between physics steps.
+      c.finished = c.inspected = this.throwSerial
+      c.grounded = c.onObstacle = false
+      c.jumpGrace = 0
+      c.tossed = c.leaping = true
+    }
   }
   // Only the host stores undo records. A client can restore its own most recent
   // deletion, but cannot choose another player's object or supply a pose.
@@ -239,7 +248,7 @@ export class Table {
   interactions(user) {
     for (const item of this.items.values()) {
       if (item.creature?.guide === user) {
-        return [...this.items.values()].filter((o) => !o.held && playGrip(o)).map((o) => o.id)
+        return [...this.items.values()].filter((o) => o !== item && !o.held && playGrip(o)).map((o) => o.id)
       }
       if (item.pilot !== user) continue
       const hand = this.hands.get(user)
@@ -256,6 +265,9 @@ export class Table {
     this.hold(user, carrier, best.item, best.grip, best.index)
   }
   hold(user, carrier, item, grip, index) {
+    // Only an unheld creature with a free hand can lift another unheld
+    // object. Joining two distinct chains this way can never close a loop.
+    check(carrier !== item && !carrier.held && !carrier.carrying && !item.held)
     this.act(user, { type: 'grab', id: item.id, part: index })
     const hand = this.hands.get(user)
     hand.carrier = carrier
@@ -462,7 +474,7 @@ export class Table {
     }
     if (m.type === 'grab') {
       check(!body.isFixed(), 'Unpin this object to move it.')
-      cancelPlay(this, item)
+      if (!item.carrying || !playGrip(item)) cancelPlay(this, item)
       this.release(user)
       item.held = user
       body.setAngularDamping(18)
@@ -513,7 +525,11 @@ export class Table {
       turn.sub(delta)
       body.setAngvel(delta.divideScalar(this.world.timestep), true)
       const vel = target.clone().sub(vec(body.translation())).multiplyScalar(17).clampLength(0, 17)
-      vel.y += 14 / 60
+      const carrier = hand.carrier
+      if (carrier && (carrier.held || carrier.creature.tossed)) {
+        // Correct grip error relative to the moving carrier, including in flight.
+        vel.add(carrier.bodies[carrier.creature.root].linvel()).clampLength(0, 20)
+      } else vel.y += 14 / 60
       body.setLinvel(vel, true)
     }
     this.world.step()
