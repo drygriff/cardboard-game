@@ -192,7 +192,86 @@ function intervals(poly, line) {
   }
   return result
 }
-function split(poly, line) {
+// Boolean cuts simplify straight edges, which can drop the vertices at
+// the ends of folds. Restore those vertices on the temporary outline.
+function seamVertices(poly, folds, piece) {
+  const [ring, ...holes] = poly
+  const ends = folds.filter((f) => !f.pieces || f.pieces.includes(piece)).flatMap((f) => [f.a, f.b])
+  if (!ends.length) return poly
+  const result = [ring[0]]
+  for (let i = 1; i < ring.length; i++) {
+    const a = ring[i - 1],
+      b = ring[i]
+    if (dist(a, b) > 1e-6) {
+      const edge = axis({ a, b })
+      const points = ends.filter(
+        (p) => Math.abs(edge.side(p)) < 1e-6 && edge.along(p) > 1e-6 && edge.along(p) < edge.l - 1e-6,
+      )
+      for (const p of points.sort((x, y) => edge.along(x) - edge.along(y)))
+        if (dist(result.at(-1), p) > 1e-6) result.push(p)
+    }
+    result.push(b)
+  }
+  return result.length === ring.length ? poly : [result, ...holes]
+}
+// A net with creases ending exactly at corners can be split without
+// extrapolating a line through unrelated flaps. Reuse its vertices so
+// rotations cannot introduce hairline slivers at a shared corner.
+function splitCorners(poly, line) {
+  const ring = poly[0].slice(0, -1)
+  const eps = 1e-6
+  // Use general clipping when a seam cuts through a window.
+  for (const hole of poly.slice(1)) {
+    const sides = hole.map(line.side)
+    if (Math.min(...sides) <= eps && Math.max(...sides) >= -eps) {
+      const ts = hole.map(line.along)
+      if (Math.min(...ts) <= line.l && Math.max(...ts) >= 0) return null
+    }
+  }
+  const vertices = []
+  for (const [i, p] of ring.entries()) {
+    const q = ring[(i + 1) % ring.length],
+      a = line.side(p),
+      b = line.side(q)
+    if (Math.abs(a) < eps) {
+      const t = line.along(p)
+      if (t >= -eps && t <= line.l + eps) vertices.push({ p, t })
+    } else if (Math.abs(b) >= eps && a * b < 0) {
+      const t = line.along(p) + ((line.along(q) - line.along(p)) * a) / (a - b)
+      if (t > eps && t < line.l - eps) return null
+    }
+  }
+  vertices.sort((a, b) => a.t - b.t)
+  if (!vertices.length || vertices[0].t > eps || vertices.at(-1).t < line.l - eps) {
+    // A previous crease can put an entire segment on another panel.
+    if (vertices.length < 2 && !inside(poly, line.at(line.l / 2))) return [poly]
+    return null
+  }
+  const rings = [ring]
+  for (let i = 1; i < vertices.length; i++) {
+    const a = vertices[i - 1],
+      b = vertices[i]
+    if (!inside(poly, line.at((a.t + b.t) / 2))) continue
+    const face = rings.find((r) => r.includes(a.p) && r.includes(b.p))
+    if (!face) return null
+    const [j, k] = [face.indexOf(a.p), face.indexOf(b.p)].sort((a, b) => a - b)
+    if (k - j === 1 || k - j === face.length - 1) continue
+    rings.push(face.slice(j, k + 1))
+    face.splice(j + 1, k - j - 1)
+  }
+  const parts = rings.map((r) => [[...r, r[0]]])
+  for (const hole of poly.slice(1)) {
+    const part = parts.find((p) => inside(p, hole[0]))
+    if (!part) return null
+    part.push(hole)
+  }
+  return parts
+}
+function split(poly, line, corners) {
+  if (corners) {
+    const result = splitCorners(poly, line)
+    if (result) return result
+  }
   const ds = poly[0].map(line.side)
   if (Math.min(...ds) > -0.001 || Math.max(...ds) < 0.001) return [poly]
   function intersect(points) {
@@ -279,11 +358,17 @@ export function inside(poly, [x, y]) {
 }
 export function compile(d) {
   validate(d)
-  let polygons = d.paper.map((poly, piece) => ({ poly, piece }))
+  const outlines = d.paper.map((poly, piece) => seamVertices(poly, d.folds, piece))
+  let polygons = outlines.map((poly, piece) => ({ poly, piece }))
   const lines = d.folds.map(axis)
   for (const [i, line] of lines.entries()) {
+    const f = d.folds[i]
+    const corners = outlines.map(([ring]) => [f.a, f.b].every((p) => ring.some((q) => dist(p, q) < 1e-6)))
     polygons = polygons.flatMap(({ poly, piece }) =>
-      (d.folds[i].pieces && !d.folds[i].pieces.includes(piece) ? [poly] : split(poly, line)).map((poly) => ({
+      (d.folds[i].pieces && !d.folds[i].pieces.includes(piece)
+        ? [poly]
+        : split(poly, line, corners[piece])
+      ).map((poly) => ({
         poly,
         piece,
       })),

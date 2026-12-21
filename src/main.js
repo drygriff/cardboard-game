@@ -1,6 +1,6 @@
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { Pilot } from './pilot.js'
-import { tag, behaviours } from './motion.js'
+import { tag, behaviours, enabledBehaviour } from './motion.js'
 import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
 import { Room, valid } from './net.js'
@@ -79,12 +79,11 @@ function select(id, part = 0) {
     $('#behaviour').hidden =
       !creature
   const mode = $('#behaviour')
-  mode.value = item.behaviour
+  const ai = item.behaviour !== 'off'
+  mode.textContent = ai ? 'AI on' : 'AI off'
+  mode.setAttribute('aria-pressed', ai)
   mode.disabled = $('#unstick').disabled = !!item.pilot
-  mode.onchange = () => {
-    send({ type: 'behaviour', mode: mode.value, id })
-    mode.blur()
-  }
+  mode.onclick = () => send({ type: 'behaviour', mode: ai ? 'off' : enabledBehaviour(creature), id })
   const guide = $('#guide')
   const mine = item.guide === user
   guide.disabled = !!item.pilot || (!!item.guide && !mine)
@@ -489,8 +488,8 @@ function help() {
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
- <p>Creatures wander freely. Dogs also chase objects you throw. Select a creature to change this or turn AI off. Follow mouse guides it toward the pointer or a tap. Press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
- <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops a Holdable, F fires and Esc leaves. On the table, X fires a selected Launcher.</p>
+ <p>Creatures wander, carry things and play. People try tools and aim throws at targets. Dogs chase thrown items. Select a creature to toggle AI. Follow mouse guides it toward the pointer or a tap. Press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
+ <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops an item, F swings, throws or fires, and Esc leaves. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }

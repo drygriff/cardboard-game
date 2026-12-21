@@ -3,12 +3,13 @@
 import { sample, insertKey } from './keyframes.js'
 export { sample }
 export const behaviours = ['wander', 'chase', 'off']
+export const enabledBehaviour = (t) => (t.profile === 'dog' ? 'chase' : 'wander')
 export const defaultBehaviour = (t, d) =>
-  t.behaviour ?? (d.description?.traits?.includes('still') ? 'off' : t.profile === 'dog' ? 'chase' : 'wander')
-export const states = ['default', 'manual', 'idle', 'walk', 'jump', 'fall']
+  t.behaviour ?? (d.description?.traits?.includes('still') ? 'off' : enabledBehaviour(t))
+export const states = ['default', 'manual', 'idle', 'walk', 'jump', 'fall', 'swing']
 export const labels = {
   creature: {
-    aliases: ['character', 'animal', 'humanoid', 'player', 'critter'],
+    aliases: ['character', 'animal', 'humanoid', 'player', 'critter', 'dog', 'person', 'human'],
     defaults: { speed: 3, jump: 5, ik: false, point: [0, 0.45, 0], yaw: 0, pitch: 0 },
   },
   holdable: {
@@ -18,6 +19,13 @@ export const labels = {
   launcher: {
     aliases: ['gun', 'shooter', 'cannon'],
     defaults: { point: [0, 0, -0.5], yaw: 0, pitch: 0, speed: 8, cooldown: 0.6, ammo: null },
+  },
+  swingable: { aliases: ['sword', 'blade', 'bat', 'axe', 'hammer'], defaults: {} },
+  throwable: { aliases: ['tossable', 'rock', 'frisbee'], defaults: { match: '' } },
+  ball: { aliases: ['basketball', 'soccer ball', 'football'], defaults: { match: '' } },
+  target: {
+    aliases: ['hoop', 'goal', 'net', 'basketball hoop', 'soccer net'],
+    defaults: { match: '', point: [0, 0, 0], yaw: 0, pitch: 0 },
   },
   projectile: { aliases: ['bullet', 'ammo', 'missile'], defaults: {} },
 }
@@ -95,7 +103,9 @@ export function validateMotion(d, check, validateAmmo) {
     if (t.profile != null) check(['person', 'dog', 'creature'].includes(t.profile))
     if (t.anchor != null)
       check(list(t.anchor, 2) && t.anchor.length === 2 && t.anchor.every((n) => small(n, 5000)))
-    if (t.word !== 'projectile')
+    if (t.match != null)
+      check(typeof t.match === 'string' && t.match.length <= 32, 'Use a short pairing name.')
+    if (labels[t.word].defaults.point || t.point != null)
       check(
         list(t.point, 3) &&
           t.point.length === 3 &&
@@ -252,6 +262,8 @@ export function driveMotors(item, state, dt) {
     for (const c of clips) if (c.state === 'idle') apply(c, item.clock)
     for (const c of clips) if (c.state === state && state !== 'idle') apply(c, item.age)
   }
+  // Layer transient actions over locomotion, leaving unkeyed legs alone.
+  if (item.swing) for (const c of clips) if (c.state === 'swing') apply(c, item.swing.time)
   const mix = Math.min(1, item.age / 0.18)
   for (const m of item.motors) {
     const { half, i, mid } = m

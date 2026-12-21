@@ -91,7 +91,7 @@ test('malformed imports leave the whole selection untouched', () => {
 })
 test('all starter objects use table designs and creature examples fit the cottage scale', () => {
   const starters = builtins().map((e) => e.design)
-  assert.equal(starters.length, 9)
+  assert.equal(starters.length, 14)
   for (const [d] of examples()) assert.ok(starters.some((a) => json(a) === json(d)))
   const doorHeight = 118 * compile(starters[0]).scale
   const [pal, dog, skitter] = starters.slice(1, 4).map((d) => compile(d).size.y)

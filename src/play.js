@@ -1,0 +1,223 @@
+import { Vector3 } from 'three'
+import { tag } from './motion.js'
+import { pointOn, yawRotation } from './creatures.js'
+import { nearestSurface } from './steering.js'
+
+// Decisions use capabilities saved on the object, never its display name.
+export const throwable = (d) => tag(d, 'throwable') ?? tag(d, 'ball')
+export function actionFor(d) {
+  if (tag(d, 'launcher')?.ammo) return 'Fire'
+  if (tag(d, 'swingable')) return 'Swing'
+  if (throwable(d)) return 'Throw'
+}
+export const aiHand = (item) => 'ai:' + item.id
+export function gripFor(item, incidental = false) {
+  if (item.creature || tag(item.d, 'target') || item.bodies.some((b) => b.isFixed())) return
+  const label = tag(item.d, 'holdable')
+  if (label) return label
+  // Small scraps can be investigated even if the designer didn't label them.
+  if (!throwable(item.d) && !tag(item.d, 'swingable') && (!incidental || item.size.length() > 1.25)) return
+  return { piece: item.model.groups[0].panels[0].piece, point: [0, 0, 0], yaw: 0, pitch: 0 }
+}
+function weighted(list, random) {
+  let at = random() * list.reduce((sum, e) => sum + e.weight, 0)
+  return list.find((e) => (at -= e.weight) < 0) ?? list.at(-1)
+}
+const key = (t) => t?.match?.trim().toLowerCase()
+export function targetChoices(table, item, origin, heading) {
+  const object = throwable(item.d)
+  if (!object) return []
+  const choices = []
+  for (const target of table.items.values()) {
+    const label = tag(target.d, 'target')
+    if (!label || target === item || target.held) continue
+    const { point, rotation } = pointOn(target, label)
+    const to = point.clone().sub(origin)
+    const range = Math.hypot(to.x, to.z)
+    if (range < 0.55 || range > 14 || point.y < 0 || point.y > 10) continue
+    const alignment = heading ? to.clone().setY(0).normalize().dot(heading) : 1
+    if (alignment < 0.45) continue
+    const matching = key(object) && key(object) === key(label)
+    const weight = ((matching ? 6 : 1) * alignment ** 3) / (1 + range * 0.1)
+    choices.push({ target, point, rotation, weight, matching })
+  }
+  return choices
+}
+// Solve the flight of an ordinary released body under Rapier's gravity
+// and linear damping. The target can move away and the shot can still miss.
+export function shotVelocity(start, goal, body, dt) {
+  const delta = goal.point.clone().sub(start)
+  const range = Math.hypot(delta.x, delta.z)
+  const normal = new Vector3(0, 0, -1).applyQuaternion(goal.rotation)
+  const high = Math.abs(normal.y) > 0.6
+  const seconds = Math.max(
+    (high ? 0.92 : 0.37) + Math.sqrt(Math.max(0, delta.y) / 7),
+    range / (high ? 5.8 : 8),
+  )
+  const steps = Math.ceil(seconds / dt)
+  const damping = 1 / (1 + body.linearDamping() * dt)
+  let distance = 0,
+    fall = 0,
+    v = 1,
+    vy = 0
+  for (let i = 0; i < steps; i++) {
+    distance += v * dt
+    fall += (vy - 7 * dt) * dt
+    v *= damping
+    vy = (vy - 14 * dt) * damping
+  }
+  delta.y -= fall
+  return delta.divideScalar(distance).clampLength(0, 20)
+}
+function forward(c) {
+  return new Vector3(0, 0, -1).applyQuaternion(yawRotation(c.yaw))
+}
+export function useItem(table, user, carrier, choice) {
+  const hand = table.hands.get(user)
+  if (hand?.carrier !== carrier || carrier.held || carrier.ragdoll) return
+  const { item, body } = hand
+  const c = carrier.creature
+  switch (actionFor(item.d)) {
+    case 'Fire':
+      return table.launch(item)
+    case 'Swing':
+      if (!carrier.swing) {
+        const clip = carrier.d.clips?.find((a) => a.state === 'swing')
+        carrier.swing = { time: 0, duration: clip?.duration ?? 0.82 }
+      }
+      break
+    case 'Throw': {
+      const p = body.translation()
+      const heading = forward(c)
+      const goal = choice ?? targetChoices(table, item, p, heading).sort((a, b) => b.weight - a.weight)[0]
+      const velocity = goal
+        ? shotVelocity(p, goal, body, table.world.timestep)
+        : heading.multiplyScalar(6.4).setY(4.7)
+      table.release(user)
+      for (const b of item.bodies) {
+        b.setLinvel(velocity, true)
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true)
+      }
+      table.noteThrow(item, body)
+      break
+    }
+  }
+}
+function inspect(table, carrier, item) {
+  if (!item || item === carrier || item.held || item.pilot || item.size.length() > 2.65) return
+  const grip = gripFor(item, true)
+  if (!grip) return
+  const c = carrier.creature
+  const p = carrier.bodies[c.root].translation()
+  const { point } = pointOn(item, grip)
+  const range = Math.hypot(p.x - point.x, p.z - point.z)
+  if (range > 15 || Math.abs(point.y - p.y) > 1.65) return
+  const action = actionFor(item.d)
+  const dog = c.t.profile === 'dog'
+  const use = !dog && action
+  let weight = dog && throwable(item.d) ? 4 : use ? 3 : 1
+  if (use === 'Throw') {
+    const goals = targetChoices(table, item, p)
+    if (goals.some((g) => g.matching)) weight *= 3
+    else if (goals.length) weight *= 1.6
+  }
+  if (c.lastItem === item.id) weight *= 0.25
+  return { item, grip, use, weight: weight / (1 + range * 0.35) }
+}
+export function cancelPlay(table, carrier) {
+  const c = carrier.creature
+  if (!c) return
+  table.release(aiHand(carrier))
+  c.intent = null
+  c.destination = c.depart = null
+  c.wait = 2 + table.random() * 4
+}
+
+export function play(table, carrier, dt) {
+  const c = carrier.creature
+  if (!c) return
+  if (carrier.swing && (carrier.swing.time += dt) >= carrier.swing.duration) carrier.swing = null
+  c.destination = null
+  if (
+    carrier.pilot ||
+    carrier.held ||
+    c.guide ||
+    carrier.ragdoll ||
+    c.behaviour === 'off' ||
+    !c.t.speed ||
+    [...c.chain.keys()].some((i) => carrier.bodies[i].isFixed())
+  ) {
+    if (c.intent) cancelPlay(table, carrier)
+    return
+  }
+  const dog = c.t.profile === 'dog'
+  if (!dog && c.t.profile !== 'person') return
+  const owner = aiHand(carrier)
+  const p = carrier.bodies[c.root].translation()
+  const thrown = table.thrown
+  if (c.behaviour === 'chase' && thrown && c.finished !== thrown.serial) {
+    if (c.intent) cancelPlay(table, carrier)
+    return
+  }
+  if (!c.grounded) return
+  if (!c.intent) {
+    // Reaching a throw is an opportunity to fetch it, even during a rest.
+    if (dog && thrown && c.finished === thrown.serial && c.inspected !== thrown.serial) {
+      c.inspected = thrown.serial
+      c.intent = inspect(table, carrier, thrown.item)
+    }
+    if (!c.intent) {
+      c.wait = (c.wait ?? 1.25 + table.random() * 2.5) - dt
+      if (c.wait > 0) return
+      c.wait = 2 + table.random() * 3
+      const options = Array.from(table.items.values(), (o) => inspect(table, carrier, o)).filter(Boolean)
+      c.intent = weighted(options, table.random)
+      if (!c.intent) return
+    }
+    c.intent.time = 0
+  }
+  const intent = c.intent
+  const { item, grip } = intent
+  if (!table.items.has(item.id)) return cancelPlay(table, carrier)
+  intent.time += dt
+  if (!intent.holding) {
+    if (item.held || item.pilot || intent.time > 8 || !gripFor(item, true)) return cancelPlay(table, carrier)
+    const surface = nearestSurface(item, p)
+    const gap = Math.hypot(p.x - surface.x, p.z - surface.z)
+    if (gap > Math.max(0.35, c.radius + 0.16)) {
+      c.destination = { x: surface.x, z: surface.z }
+      return
+    }
+    const handle = pointOn(item, grip)
+    if (handle.point.distanceTo(p) > 2.6) return cancelPlay(table, carrier)
+    table.hold(owner, carrier, item, grip, handle.index)
+    c.lastItem = item.id
+    c.roam = c.depart = null
+    c.timer = 0.1
+    intent.holding = true
+    intent.time = 0
+    intent.until = 2 + table.random() * 2.8
+    if (intent.use === 'Throw') intent.target = weighted(targetChoices(table, item, p), table.random)?.target
+  }
+  if (item.held !== owner || intent.time > intent.until) return cancelPlay(table, carrier)
+  if (!intent.use) return
+  let goal
+  if (intent.target) {
+    goal = targetChoices(table, item, p).find((g) => g.target === intent.target)
+    if (goal) c.destination = { x: goal.point.x, z: goal.point.z, faceOnly: true }
+  } else c.destination = { x: p.x, z: p.z, faceOnly: true }
+  if (intent.time < 0.95) return
+  if (goal) {
+    const bearing = goal.point.clone().sub(p).setY(0).normalize()
+    if (bearing.dot(forward(c)) < 0.97) return
+  }
+  try {
+    useItem(table, owner, carrier, goal)
+  } catch {
+    // A launcher may be empty, out of bounds or on a full table.
+    return cancelPlay(table, carrier)
+  }
+  intent.use = null
+  if (!carrier.carrying) cancelPlay(table, carrier)
+  else intent.until = intent.time + (carrier.swing?.duration ?? 0.7) + 0.65
+}

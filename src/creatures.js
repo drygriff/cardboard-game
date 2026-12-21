@@ -62,7 +62,17 @@ export function setupCreature(item, yaw) {
     chain,
     behaviour: defaultBehaviour(t, item.d),
     timer: 0.8,
-    radius: Math.hypot(item.size.x, item.size.z) / 2,
+    // Ignore loose scraps when deciding how close the snout can get.
+    radius: Math.max(
+      ...Array.from(chain.keys(), (i) => {
+        const g = item.model.groups[i],
+          base = item.model.groups[root].position
+        return Math.hypot(
+          Math.abs(g.position.x - base.x) + g.size.x / 2,
+          Math.abs(g.position.z - base.z) + g.size.z / 2,
+        )
+      }),
+    ),
     yaw: yaw + t.yaw * rad,
     move: [0, 0],
     grounded: false,
@@ -272,20 +282,35 @@ export function groundCreature(item, dt) {
 }
 export function carryTarget(item) {
   const { point, rotation } = pointOn(item, tag(item.d, 'creature'))
-  if (item.creature.hand)
+  const c = item.creature
+  if (c.t.profile === 'dog') {
+    // A quadruped carries just ahead of its snout, including side-on cutouts.
+    const root = item.bodies[c.root].translation()
+    const q = yawRotation(c.yaw)
+    const muzzle = new Vector3(0, 0.03, -c.radius - 0.15).applyQuaternion(q).add(root)
+    muzzle.y = Math.max(muzzle.y, point.y - 0.1)
+    return { point: muzzle, rotation: q }
+  }
+  if (c.hand)
     return {
-      point: pointOn(item, item.creature.hand).point.add(new Vector3(0, 0, -0.16).applyQuaternion(rotation)),
+      point: pointOn(item, item.creature.hand).point.add(new Vector3(0, 0, -0.22).applyQuaternion(rotation)),
       rotation,
     }
   return { point: point.add(new Vector3(0.38, -0.24, -1).applyQuaternion(rotation)), rotation }
 }
 export function followGrip(hand) {
   const { point, rotation } = carryTarget(hand.carrier)
-  const t = tag(hand.item.d, 'holdable')
-  const i = partFor(hand.item.model, t)
+  const t = hand.grip
+  const i = hand.index
+  const swing = hand.carrier.swing
+  if (swing) {
+    const u = Math.min(swing.time / swing.duration, 1)
+    const angle = u < 0.25 ? u * 1.9 : u < 0.68 ? 0.475 - (u - 0.25) * 4.7 : (-1.546 * (1 - u)) / 0.32
+    rotation.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), angle))
+  }
   const desired = rotation.multiply(direction(t).invert())
   hand.target.copy(point).sub(new Vector3(...t.point).applyQuaternion(desired))
   desired.multiply(hand.item.model.groups[i].rotation)
   const q = new Quaternion().copy(hand.body.rotation()).normalize()
-  hand.body.setRotation(q.rotateTowards(desired, 0.06), true)
+  hand.body.setRotation(q.rotateTowards(desired, swing ? 0.21 : 0.12), true)
 }

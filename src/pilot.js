@@ -1,4 +1,5 @@
 import { Vector3, Euler } from 'three'
+import { actionFor } from './play.js'
 import { tag } from './motion.js'
 import { partFor, orientation } from './creatures.js'
 import { clamp } from './pattern.js'
@@ -41,7 +42,7 @@ export class Pilot {
     if (key === 'r') this.send({ id, type: 'ragdoll' })
     if (key === ' ') this.drive(true)
     if (key === 'g') this.send({ id, type: 'pickup' })
-    if (key === 'f') this.send({ id: carrying || id, type: 'fire' })
+    if (key === 'f') this.send({ id, type: carrying ? 'use' : 'fire' })
     if (['w', 'a', 's', 'd'].includes(key)) {
       this.keys.add(key)
       this.drive()
@@ -133,6 +134,8 @@ export class Pilot {
     set('#pickup', item.carrying ? 'Drop' : 'Pick up')
     set('#moveState', item.ragdoll ? 'ragdoll' : item.held ? 'grabbed' : item.state || 'idle')
     const weapon = this.view.entries.get(item.carrying) || item
-    $('#fire').hidden = !tag(weapon.d, 'launcher')
+    const use = item.carrying ? actionFor(weapon.d) : tag(weapon.d, 'launcher') ? 'Fire' : null
+    $('#fire').hidden = !use
+    if (use) set('#fire', use)
   }
 }

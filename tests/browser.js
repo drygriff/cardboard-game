@@ -58,7 +58,8 @@ try {
     [415, 607],
   ])
   assert.match(await p.innerText('.hint'), /Loose cuts/)
-  await draw(p, 'delete', [[345, 370]])
+  await draw(p, 'select', [[345, 370]])
+  await p.keyboard.press('Delete')
   assert.doesNotMatch(await p.innerText('.hint'), /Loose cuts/)
   await p.click('[data-cmd=load]')
   await p.click('#library section button:first-child')

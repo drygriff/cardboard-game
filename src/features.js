@@ -187,6 +187,26 @@ export function pointLabel(g, model, hit, direction, offset = 0) {
     pitch: clamp((Math.asin(clamp(direction.y, -1, 1)) * 180) / Math.PI, -85, 85),
   }
 }
+// Prefer the centre of a cut opening. Bind to the material on its rim
+// so the aim point follows the correct fold even though it sits in air.
+export function targetPoint(g, model) {
+  let best = 0,
+    hit = { p: g.panels[0], v: g.center }
+  for (const p of g.panels) {
+    let index = p.poly[0].length - 1
+    for (const hole of p.poly.slice(1)) {
+      const corners = p.xyz.slice(index, index + hole.length - 1)
+      index += corners.length
+      const bounds = new Box3().setFromPoints(corners)
+      const span = bounds.getSize(V()).length()
+      if (span > best) {
+        best = span
+        hit = { p, v: bounds.getCenter(V()) }
+      }
+    }
+  }
+  return pointLabel(g, model, hit, hit.p.normal)
+}
 export function toolPoints(g, model, kind) {
   const up = new Vector3(0, 1, 0)
   const axis = horizontal(g),

@@ -23,7 +23,9 @@ try {
   await p.click('#empty')
   await p.click('#confirm')
   await p.click('#create')
-  assert.equal(await p.getAttribute('#smartCut', 'aria-pressed'), 'true')
+  assert.equal(await p.getAttribute('#smartCut', 'aria-pressed'), 'false')
+  await p.click('#smartCut')
+  await p.click('[data-cmd=grid]')
   await draw(p, 'rect', [
     [205, 205],
     [660, 565],

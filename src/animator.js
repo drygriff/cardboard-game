@@ -1,17 +1,18 @@
+import { interpret } from './vocabulary.js'
 import { Vector3 } from 'three'
 import { direction, partFor } from './creatures.js'
 import { rig, interior } from './assembly.js'
 import { clamp, poseFrame } from './pattern.js'
-import { wordFor, labels, tag, sample, states, defaultBehaviour, behaviours } from './motion.js'
+import { wordFor, labels, tag, sample, states, defaultBehaviour, enabledBehaviour } from './motion.js'
 import { atTime, fraction, timesOf, insertKey, deleteKeys } from './keyframes.js'
 import { Timeline } from './timeline.js'
 import { escapeText as esc } from './controls.js'
 import { $, icon, toast } from './icons.js'
 
-const triggers = ['Default', 'Manual', 'Idle', 'Walking', 'Jumping', 'Falling']
+const triggers = ['Default', 'Manual', 'Idle', 'Walking', 'Jumping', 'Falling', 'Swing']
 const selected = (on) => (on ? ' selected' : '')
 const option = (i, label, on) => `<option value="${i}"${selected(on)}>${esc(label)}</option>`
-const pointName = { creature: 'Viewpoint', holdable: 'Grip', launcher: 'Muzzle' }
+const pointName = { creature: 'Viewpoint', holdable: 'Grip', launcher: 'Muzzle', target: 'Aim point' }
 const numeric = (key, label, value, min, max, step = 0.05) =>
   `<label>${label}<input type="number" data-field="${key}" aria-label="${label}" value="${value}" min="${min}" max="${max}" step="any" data-step="${step}"></label>`
 const panel = () => $('#motion')
@@ -316,7 +317,7 @@ export class Animator {
       ${
         t.word === 'creature'
           ? `<div class="between">${field('speed', 'Speed', 0, 10, 0.1)}${field('jump', 'Jump', 0, 12, 0.1)}</div>
-        <label>Behaviour <select class="propsSelect" data-behaviour>${behaviours.map((mode, i) => option(mode, ['Wander', 'Wander + chase', 'Off'][i], mode === defaultBehaviour(t, this.e.d))).join('')}</select></label>
+        <label><input type="checkbox" data-behaviour ${defaultBehaviour(t, this.e.d) !== 'off' ? 'checked' : ''}> AI</label>
         <label><input type="checkbox" data-ik ${t.ik ? 'checked' : ''}> Walking ground IK</label>`
           : ''
       }
@@ -329,11 +330,12 @@ export class Animator {
       }
       ${
         t.point
-          ? `<button class="plain" data-point>Pick ${pointName[t.word].toLowerCase()} on model</button>
+          ? `<button class="plain" data-point>Pick ${(pointName[t.word] ?? 'Point').toLowerCase()} on model</button>
       <div class="triple">${t.point.map((v, j) => numeric(j, 'XYZ'[j], v, -12, 12)).join('')}</div>
       <div class="between">${field('yaw', 'Yaw', -360, 360, 1)}${field('pitch', 'Pitch', -85, 85, 1)}</div>`
           : ''
       }
+      ${['target', 'throwable', 'ball'].includes(t.word) ? `<label>Preferred match<input data-match type="text" maxlength="32" value="${esc(t.match ?? '')}" placeholder="Any"></label><p>Use the same word on an object and target to make that pairing more likely.</p>` : ''}
       ${tag(this.e.d, t.word) !== t ? '<button class="plain" data-first>Make active</button>' : ''}
       <button class="plain" data-remove>Remove label</button></div></details>`
   }
@@ -341,15 +343,16 @@ export class Animator {
     const e = this.e
     $('#addLabel').onclick = () => {
       const word = wordFor($('#word').value)
-      if (!word) return toast('Choose Creature, Holdable, Launcher or Projectile.')
+      if (!word) return toast('Choose a label from the list.')
+      const defaults = structuredClone(labels[word].defaults)
+      const recipe = interpret($('#word').value)
+      if ('match' in defaults) defaults.match = recipe.match ?? ''
+      if (word === 'creature' && ['dog', 'person'].includes(recipe.kind)) defaults.profile = recipe.kind
       const list = e.d.labels ?? []
       this.open = list.length
       e.commit({
         ...e.d,
-        labels: [
-          ...list,
-          { word, piece: e.model.panels[0].piece, ...structuredClone(labels[word].defaults) },
-        ],
+        labels: [...list, { word, piece: e.model.panels[0].piece, ...defaults }],
       })
     }
     $('#word').onkeydown = (ev) => {
@@ -378,7 +381,10 @@ export class Animator {
       get('[data-remove]').onclick = () => e.commit({ ...e.d, labels: e.d.labels.filter((_, j) => j !== i) })
       get('[data-piece]').onchange = (ev) => update({ piece: +ev.target.value, anchor: undefined })
       if (get('[data-behaviour]'))
-        get('[data-behaviour]').onchange = (ev) => update({ behaviour: ev.target.value })
+        get('[data-behaviour]').onchange = (ev) =>
+          update({ behaviour: ev.target.checked ? enabledBehaviour(e.d.labels[i]) : 'off' })
+      if (get('[data-match]'))
+        get('[data-match]').onchange = (ev) => update({ match: ev.target.value.trim().toLowerCase() })
       if (get('[data-ik]')) get('[data-ik]').onchange = (ev) => update({ ik: ev.target.checked })
       if (get('[data-ammo]'))
         get('[data-ammo]').onchange = (ev) => {

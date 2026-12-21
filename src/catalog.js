@@ -1,5 +1,6 @@
 import { compile } from './pattern.js'
 import { examples, walker } from './examples.js'
+import { sword, basketball, hoop, soccerGoal } from './playthings.js'
 import { examplesForDescription } from './describe.js'
 import { withIdle } from './motion.js'
 
@@ -98,6 +99,7 @@ export function builtins() {
     ...table.slice(0, 1),
     ...['person', 'dog'].map((example) => ({ example, design: examplesForDescription(example) })),
     { example: 'skitter', design: walker() },
+    ...[sword, basketball, hoop, () => basketball(true), soccerGoal].map((make) => ({ design: make() })),
     ...table.slice(1),
   ].map((entry) => ({ ...entry, builtin: true }))
 }

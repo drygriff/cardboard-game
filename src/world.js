@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
+import { play, aiHand, cancelPlay, gripFor, useItem } from './play.js'
 import { clearContacts, unstick } from './recovery.js'
 import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
@@ -33,7 +34,8 @@ const check = (ok, reason = 'Invalid action.') => {
   if (!ok) throw Error(reason)
 }
 export class Table {
-  constructor() {
+  constructor(random = Math.random) {
+    this.random = random
     this.serial = 0
     this.throwSerial = 0
     this.revision = 0
@@ -103,6 +105,17 @@ export class Table {
             .setCcdEnabled(true),
         )
         bodies.push(body)
+        // A volume folded into a ball should roll across creases. A flat
+        // ball drawing keeps the player's actual cardboard silhouette.
+        const sides = g.size.toArray()
+        if (groups.length === 1 && tag(d, 'ball') && Math.min(...sides) > 0.75 * Math.max(...sides)) {
+          const r = sides.reduce((a, b) => a + b) / 6
+          this.world.createCollider(
+            R.ColliderDesc.ball(r).setDensity(0.6).setFriction(0.56).setRestitution(0.72),
+            body,
+          )
+          continue
+        }
         for (const { parts, xyz, normal } of g.panels)
           for (const part of parts) {
             const vertices = []
@@ -153,8 +166,10 @@ export class Table {
     const id = ++this.serial
     const item = { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
     setupCreature(item, yaw)
-    if (item.creature)
+    if (item.creature) {
       item.creature.members = new Set([...item.creature.chain.keys()].map((i) => bodies[i].handle))
+      item.creature.random = this.random
+    }
     startMotion(item)
     this.items.set(id, item)
     this.revision++
@@ -164,6 +179,7 @@ export class Table {
     const item = this.items.get(id)
     if (!item) return
     if (item.pilot) this.exit(item.pilot)
+    if (item.creature) cancelPlay(this, item)
     if (item.held) this.release(item.held)
     for (const body of item.bodies) this.world.removeRigidBody(body)
     if (this.thrown?.item === item) this.thrown = null
@@ -174,20 +190,19 @@ export class Table {
     const hand = this.hands.get(user)
     if (!hand) return
     this.hands.delete(user)
-    if (hand.carrier) delete hand.carrier.carrying
+    if (hand.carrier) {
+      delete hand.carrier.carrying
+      hand.carrier.swing = null
+    }
     delete hand.item.held
     hand.body.setAngularDamping(1.08)
     if (tossed && !hand.carrier && !hand.item.creature) {
       const v = hand.body.linvel()
-      if (Math.hypot(v.x, v.y, v.z) > 2.25)
-        this.thrown = {
-          item: hand.item,
-          body: hand.body,
-          serial: ++this.throwSerial,
-          age: 0,
-          radius: Math.hypot(hand.item.size.x, hand.item.size.z) / 2,
-        }
+      if (Math.hypot(v.x, v.y, v.z) > 2.25) this.noteThrow(hand.item, hand.body)
     }
+  }
+  noteThrow(item, body) {
+    this.thrown = { item, body, serial: ++this.throwSerial, age: 0 }
   }
   // Only the host stores undo records. A client can restore its own most recent
   // deletion, but cannot choose another player's object or supply a pose.
@@ -218,19 +233,24 @@ export class Table {
     let best,
       dist = 3
     for (const item of this.items.values()) {
-      const grip = tag(item.d, 'holdable')
+      const grip = gripFor(item)
       if (!grip || item.held || item === carrier || item.pilot) continue
       const handle = pointOn(item, grip)
       const gap = point.distanceTo(handle.point)
       if (gap < dist && !item.bodies[handle.index].isFixed()) {
-        best = { item, index: handle.index }
+        best = { item, grip, index: handle.index }
         dist = gap
       }
     }
     check(best, 'Move closer to a Holdable item.')
-    this.act(user, { type: 'grab', id: best.item.id, part: best.index })
+    this.hold(user, carrier, best.item, best.grip, best.index)
+  }
+  hold(user, carrier, item, grip, index) {
+    this.act(user, { type: 'grab', id: item.id, part: index })
     const hand = this.hands.get(user)
     hand.carrier = carrier
+    hand.grip = grip
+    hand.index = index
     carrier.carrying = hand.item.id
   }
   launch(item) {
@@ -308,6 +328,7 @@ export class Table {
       check(!item.bodies[item.creature.root].isFixed(), 'Unpin the creature first.')
       this.exit(user)
       this.release(user)
+      cancelPlay(this, item)
       item.creature.guide = null
       item.creature.target = null
       resetInput(item)
@@ -321,16 +342,19 @@ export class Table {
       if (m.type === 'unstick') {
         check(!item.held, 'Release the creature first.')
         check(![...c.chain.keys()].some((i) => item.bodies[i].isFixed()), 'Unpin the creature first.')
+        cancelPlay(this, item)
         check(unstick(this, item), 'Make some room on the table first.')
       } else if (m.type === 'behaviour') {
         check(behaviours.includes(m.mode))
+        if (m.mode === 'off') cancelPlay(this, item)
         c.behaviour = m.mode
-        c.roam = null
+        c.roam = c.depart = null
         c.timer = 0.1
       } else if (m.type === 'guide') {
         check(!item.pilot, 'Leave the creature first.')
         check(!c.guide || c.guide === user, 'Someone is guiding this creature.')
         this.stopGuide(user)
+        cancelPlay(this, item)
         c.guide = user
       } else if (c.guide === user) {
         check(coords(m.at, 2))
@@ -338,9 +362,10 @@ export class Table {
       }
       return
     }
-    if (m.type === 'drive' || m.type === 'pickup') {
+    if (m.type === 'drive' || m.type === 'pickup' || m.type === 'use') {
       check(item.pilot === user, 'Inhabit this creature first.')
       if (m.type === 'pickup') return this.pickup(user, item)
+      if (m.type === 'use') return useItem(this, user, item)
       check(coords(m.move, 2) && Number.isFinite(m.yaw) && Math.abs(m.yaw) <= Math.PI + 0.001)
       item.creature.move = m.move
       item.creature.yaw = m.yaw
@@ -350,10 +375,17 @@ export class Table {
     if (m.type === 'ragdoll' && item.creature) {
       check(!item.pilot || item.pilot === user, 'This creature is occupied.')
       item.ragdoll = !item.ragdoll
-      if (item.ragdoll && item.carrying) this.release(user)
+      if (item.ragdoll) {
+        cancelPlay(this, item)
+        if (item.carrying) this.release(user)
+      }
       for (const b of item.bodies) b.wakeUp()
       return
     }
+    // A player can always take an item from an autonomous creature.
+    const holder = this.hands.get(item.held)?.carrier
+    if (holder && item.held === aiHand(holder) && ['grab', 'pin', 'delete'].includes(m.type))
+      cancelPlay(this, holder)
     check(!item.held || item.held === user, 'Someone is holding this object.')
     if (m.type === 'fire') {
       check(!item.pilot || item.pilot === user)
@@ -394,6 +426,7 @@ export class Table {
       return
     }
     if (m.type === 'pin') {
+      cancelPlay(this, item)
       this.release(user)
       const pinned = body.isFixed()
       body.setBodyType(pinned ? R.RigidBodyType.Dynamic : R.RigidBodyType.Fixed, true)
@@ -402,6 +435,7 @@ export class Table {
     }
     if (m.type === 'grab') {
       check(!body.isFixed(), 'Unpin this object to move it.')
+      cancelPlay(this, item)
       this.release(user)
       item.held = user
       body.setAngularDamping(18)
@@ -425,6 +459,7 @@ export class Table {
       this.thrown = null
     for (const item of this.items.values()) {
       if (item.cooldown > 0) item.cooldown -= dt
+      play(this, item, dt)
       const state = moveCreature(item, dt, this.thrown)
       const run = item.running && !item.ragdoll
       if (!run) item.state = state
@@ -503,7 +538,7 @@ export class Table {
   frame() {
     return Array.from(
       this.items.values(),
-      ({ id, body, bodies, held, running, pilot, clip, ragdoll, carrying, state, creature }) => [
+      ({ id, body, bodies, held, running, pilot, clip, ragdoll, carrying, state, swing, creature }) => [
         id,
         ...pose(body),
         held || '',
@@ -513,7 +548,7 @@ export class Table {
         clip,
         !!ragdoll,
         carrying || 0,
-        state,
+        swing ? 'swing' : state,
         creature?.yaw ?? 0,
         creature?.behaviour ?? 'off',
         creature?.guide ?? '',

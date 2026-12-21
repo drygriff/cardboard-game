@@ -35,7 +35,7 @@ test('a description resolves once, supports traits and aliases, and preserves ha
   for (const clip of r.clips) for (const f of clip.frames) assert.ok(f[3] >= 10 && f[3] <= 65)
   assert.deepEqual(
     r.clips.map((c) => c.state),
-    ['idle', 'walk', 'jump', 'fall'],
+    ['idle', 'walk', 'jump', 'fall', 'swing'],
   )
   assert.equal(d.clips, undefined)
   const insect = describe(sheet(), 'tiny purple beetle')
@@ -126,7 +126,7 @@ test('role overrides regenerate only automatic tracks, and authored animations r
   const powered = person()
   powered.folds[0].hinge = { min: -70, max: 70, powered: true }
   const actor = describe(withIdle(powered), 'person')
-  assert.equal(actor.clips.length, 4)
+  assert.equal(actor.clips.length, 5)
   assert.equal(actor.folds[0].hinge.min, -70)
 })
 test('detects either barrel direction, uses a named projectile snapshot and fires it', () => {

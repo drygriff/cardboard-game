@@ -73,16 +73,12 @@
           <button data-walk="s" aria-label="Move back">↓</button>
           <button data-walk="d" aria-label="Move right">→</button>
         </div>
-        <p>WASD move · Drag to look · Space jump · V view · R ragdoll · U unstick · G grab · Esc leave</p>
+        <p>WASD move · Drag to look · Space jump · V view · R ragdoll · U unstick · G grab · F use · Esc leave</p>
       </section>
       <div class="bottom">
         <div id="selection" class="row paper" hidden>
           <b></b><button hidden id="inhabit" class="primary" data-act="inhabit">Inhabit</button>
-          <select class="propsSelect" id="behaviour" aria-label="Creature behaviour" title="Choose independent movement" hidden>
-            <option value="wander">Wander</option>
-            <option value="chase">Wander + chase</option>
-            <option value="off">AI off</option>
-          </select>
+          <button id="behaviour" aria-label="Creature AI" aria-pressed="false" title="Toggle autonomous movement and interactions" hidden>AI on</button>
           <button hidden id="guide" aria-pressed="false">Follow mouse</button>
           <button hidden id="unstick" data-act="unstick" title="Move to a clear spot (U)">Unstick</button>
           <button hidden id="ragdoll" data-act="ragdoll">Ragdoll</button>

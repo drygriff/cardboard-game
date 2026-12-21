@@ -4,7 +4,7 @@ const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const key = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (i) => letters[i % 32]).join('')
 export const valid = (s) =>
   typeof s === 'string' && s.length === 6 && s.split('').every((c) => letters.includes(c))
-const prefix = 'boardslop-v6-'
+const prefix = 'boardslop-v7-'
 export class Room {
   constructor(joinCode, profile, hooks) {
     this.closed = false

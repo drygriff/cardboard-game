@@ -246,6 +246,7 @@ export function animateBody(d, plan, kind, speed) {
     ['walk', kind === 'dog' ? 'Trot' : 'Walk', kind === 'dog' ? 0.62 : 0.86, [1, 0, -1, 0]],
     ['jump', 'Jump', 0.32, [-0.65, 1]],
     ['fall', 'Fall', 0.45, [0.7, -0.45]],
+    ...(kind === 'person' ? [['swing', 'Swing', 0.82, [0, -1.25, -0.75, 1.5, 1.1, 0]]] : []),
   ]) {
     if (clips.length >= 32) break
     const existing = clips.filter((c) => c.state === state)
@@ -254,7 +255,12 @@ export function animateBody(d, plan, kind, speed) {
         if (!channels.has(i) || existing.some((c) => c.frames.some((row) => row[i] != null))) return null
         const { role, swing, phase } = channels.get(i)
         let delta = value * phase
-        if (state === 'idle') {
+        if (state === 'swing') {
+          const side = plan.parts['right hand'] ? 'right' : 'left'
+          if (!role.includes(side) || !/shoulder|elbow|wrist/.test(role)) return null
+          // The shoulder leads the wrist through the downswing.
+          delta = role.includes('shoulder') ? value : [0, -0.45, -1.25, 0.65, 1.45, 0][n]
+        } else if (state === 'idle') {
           // Breathe above the hips. Keep weight-bearing joints at the authored rest angle.
           delta = /hip|knee|ankle/.test(role)
             ? 0

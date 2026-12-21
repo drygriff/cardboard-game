@@ -1195,29 +1195,66 @@ dialog:has(.preferences) {
 #studio input[type='number']::-webkit-inner-spin-button {
   appearance: none;
 }
+#solidOptions,
 #stripOptions {
   display: grid;
   gap: 8px;
 }
+#solidOptions label,
 #stripOptions label,
 #regularOptions {
   justify-content: space-between;
 }
+#solidOptions input[type='number'],
 #stripOptions input[type='number'],
 #sides {
   width: 86px;
 }
 #studio .tools .plain {
-  min-height: clamp(42px, 6.5vh, 58px);
-  flex: 1;
+  min-height: clamp(46px, 8vh, 68px);
+  position: relative;
 }
 #studio .tools {
-  gap: 2px;
-  padding: 5px;
+  gap: 5px;
+  padding: 8px 5px;
 }
-#studio [data-draw='regular'] span {
-  font-size: 11px;
-  line-height: 1.05;
+.tools hr {
+  width: 80%;
+  border: 0;
+  border-top: 2px solid #ddc59e;
+}
+.tools [data-tools] svg:last-child {
+  position: absolute;
+  right: 4px;
+  top: 9px;
+  width: 13px;
+}
+.tools [data-tools][aria-expanded='true'] {
+  background: #ecd6ae;
+}
+.cutMenu {
+  position: absolute;
+  left: 8px;
+  z-index: 12;
+  max-height: calc(100% - 12px);
+  max-width: calc(100% - 16px);
+  overflow: auto;
+  padding: 6px;
+  display: grid;
+  gap: 3px;
+}
+.cutMenu .plain {
+  justify-content: start;
+  gap: 9px;
+  font-size: 14px;
+  padding: 10px 14px;
+}
+.cutMenu .plain svg {
+  width: 19px;
+  height: 19px;
+}
+#solidOptions select {
+  width: 130px;
 }
 #angles .foldRow .between,
 #angles .foldRow .row {
@@ -1380,6 +1417,7 @@ dialog:has(.preferences) {
   display: grid;
   gap: 8px;
 }
+#behaviour[aria-pressed='true'],
 #guide[aria-pressed='true'] {
   background: #176a59;
   color: white;

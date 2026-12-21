@@ -266,7 +266,7 @@ export class Preview {
     this.draw()
   }
   marker(point, dir, word) {
-    const color = { creature: 0x72f5eb, launcher: 0xff835b, holdable: 0xffda58 }[word]
+    const color = { creature: 0x72f5eb, launcher: 0xff835b, holdable: 0xffda58, target: 0xe39afa }[word]
     const length = clamp(this.model.size.length() * 0.17, 0.15, 0.9)
     const material = () => new T.MeshBasicMaterial({ color, depthTest: false })
     const origin = new T.Mesh(new T.SphereGeometry(length * 0.095, 12, 8), material())

@@ -21,6 +21,10 @@ In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. 
 | handheld cannon | Combines a grip and launcher. Pick up with G and fire with F, or select it on the table and press X. |
 | gun that shoots beans | Uses a saved design named Bean as a projectile. The payload is a copy. |
 | tiny projectile | Makes a small payload you can save for another design. |
+| sword | Adds a grip and Swing. Other names like axe, bat or hammer share the action. |
+| basketball | Makes a ball that prefers basketball hoops. A soccer ball prefers a soccer goal. |
+| throwable | Lets a creature throw a custom object at any nearby target. |
+| basketball hoop | Looks for an opening to aim at. Use **Adjust parts → Aim point** to move it. |
 | moving fan | Powers usable creases and creates a repeating Idle clip. |
 
 The vocabulary runs locally. Words like **quick**, **slow**, **springy**, **tiny**, **huge** and **rigid** change applicable settings. Extra words can stay in the name. A launcher uses a matching named save, otherwise an unspecified payload uses the latest saved Projectile. A paper pellet is available as a fallback. Change **Payload** to use a different save.
@@ -31,13 +35,19 @@ Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle
 
 ## Make a piece
 
-1. Click **Create** or press **C**. Sketch a closed outline with Freehand or choose Polygon, Regular polygon, Rectangle or Ellipse. For a regular polygon, set 3–64 sides and drag from the centre to a corner. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape or creates a separate piece if you draw across a gap.
-2. Use **Line cut** for straight slits and **Discard** to remove scraps. Under **Draw**, pick a marker or fill a panel. Choose Square, Triangular or Hexagonal beside **Snap** to draw on grid vertices. Toggle **Snap** to draw freely. Shift constrains lines to 45° steps on a square grid and makes circles and squares.
-3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base**. Swipe across several creases with **Erase folds**, or use **Clear all creases**. One undo brings them all back.
+1. Click **Create** or press **C**. Select, Freehand, Draw and Crease are always visible. Sketch a closed outline with Freehand or open **Shapes** for Polygon, Regular polygon, Rectangle, Ellipse and Primitives. For a regular polygon, set 3–64 sides and drag from the centre to a corner. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape or creates a separate piece if you draw across a gap.
+2. Use **More → Line cut** for straight slits and **Select → Delete** to remove scraps. Under **Draw**, pick a marker or fill a panel. Turn on **Snap** and choose Square, Triangular or Hexagonal to draw on grid vertices. Shift constrains lines to 45° steps on a square grid and makes circles and squares.
+3. Drag a **Crease** across the cardboard. It extends to the flap edges. Drag an endpoint to adjust it. The largest panel stays still unless you choose a different **Base** under **More**. Swipe across several creases with **More → Erase folds**, or use **Clear all creases**. One undo brings them all back.
 4. Open **Fold**. Drag a flap, a numbered pin or an angle value. You can also type a signed angle in degrees. Right-drag to orbit. The selected crease glows yellow. The preview holds its position as you fold. Use the reset view button to frame the new shape. Try adding parallel folds with opposite angles. If crossing creases pull the same panel in two directions, cut a slit from the edge to the crossing to free a flap.
 5. Use **Upright** to stand the sheet up. Select **Details** for size, groups or exact transforms. Open **Describe** to give it behaviour, then click **Place object** to drop it into the active game. Editing a piece lets you update it or place a copy.
 
 Drag a number sideways to change it. Hold Shift for finer adjustments. You can still click a number field and type an exact value.
+
+## Make a solid
+
+Open **Cut → Shapes → Primitives** and choose Cube, Box, Cylinder, Prism, Pyramid, Cone or Sphere. Drag on the sheet to size and rotate the unfolded pattern. Hold Shift for 15° increments. You can also enter dimensions, adjust the side count on rounded or pointed shapes, then click the sheet to place it or use the Add button.
+
+The pattern replaces a blank sheet. On an existing design it becomes another piece, moved aside if it overlaps. Open **Fold** to see the solid and edit its crease groups. The sphere is faceted cardboard. Describe it as a **ball** to make it roll and bounce.
 
 ## Move and copy cutouts
 
@@ -49,7 +59,7 @@ Ink, erased areas, creases, keyed angles and anchored labels travel with their p
 
 ## Design library
 
-Open **Library** on the table with **L**, or click the folder in the editor. Search by name, description, folder or label. **Built-in** contains the six objects from the starting table, Paper pal, Patch and Skitter. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
+Open **Library** on the table with **L**, or click the folder in the editor. Search by name, description, folder or label. **Built-in** contains the six objects from the starting table, Paper pal, Patch, Skitter, Sword, Basketball, Basketball hoop, Soccer ball and Soccer goal. Paper pal fits under the cottage door and Patch is shorter. The previews frame each design individually.
 
 - **Open** a design by clicking its picture or name. This replaces the current sheet. Undo brings the old sheet back.
 - **Add** puts an independent copy alongside your cutout. It keeps the ink, crease groups, hinge settings, glue, clips, labels and embedded payloads. Use **Fold → Arrange & glue** to attach the pieces. Both designs share the sheet's Size and Upright settings. Where two labels have the same behaviour, the first one controls the combined object.
@@ -69,7 +79,7 @@ The report includes the source design, answer, automatic result, proposed crease
 
 ## Edge strips and fold groups
 
-**Edge strip** builds the sides of a box or rim. Click an outline edge, choose the number of consecutive edges and set the width. **Add strip** accepts the suggested placement. For custom placement, start a second drag where the strip should begin and pull across its width. R rotates in 15° steps, or enter a rotation in degrees. A green preview means Smart snap aligned the strip. Press Esc to choose another edge.
+**More → Edge strip** builds the sides of a box or rim. Click an outline edge, choose the number of consecutive edges and set the width. **Add strip** accepts the suggested placement. For custom placement, start a second drag where the strip should begin and pull across its width. R rotates in 15° steps, or enter a rotation in degrees. A green preview means Smart snap aligned the strip. Press Esc to choose another edge.
 
 The strip length is the sum of the chosen edges. Each corner gets a crease with its own signed turn angle. **Fit & glue in 3D** attaches the first panel perpendicular to the selected face. Leave it unchecked to get a separate folded strip. The flat strip can extend beyond the original sheet. The tool follows a flat outline, so it works best on a planar face. A small cutting gap keeps the strip separate on the mat.
 
@@ -91,7 +101,7 @@ Try a single fold on a rectangular sheet. Set the hinge from 0° to 90°, turn o
 2. Click or drag across the ruler to choose a time. Drag a powered flap, the yellow dot or a joint number value to key the selection. **Key** records the selected joints at the current time. The diamond beside a joint adds or removes just that key. A track without keys leaves that joint to the underlying animation or starting pose.
 3. Drag a diamond along its track to change timing. Shift-click track names to select several joints. Drag a diamond on **All poses** to move all keys at that time. Nearby key times snap together. Hold Alt for precise placement. **Copy pose** inserts the current pose between keys. **Delete** removes selected keys, or the whole pose if you picked its diamond on All poses.
 4. Choose **Linear**, **Smooth** or **Hold** to control interpolation. Toggle looping with the repeat button. Press Space to play or pause, Home to rewind, the arrow keys to step between keys, or K to key the selection. The + and − buttons zoom the timeline.
-5. Set **Trigger** to Idle for automatic movement on an object or Manual for a named action. Creatures have a Default track and optional Idle, Walking, Jumping and Falling triggers. The table blends between states. Select a specific clip on the table to override automatic playback.
+5. Set **Trigger** to Idle for automatic movement on an object or Manual for a named action. Creatures have a Default track and optional Idle, Walking, Jumping, Falling and Swing triggers. A Swing clip can key just the arm, leaving the legs free to walk. The table blends between states. Select a specific clip on the table to override automatic playback.
 
 Place the design to test gravity and collisions. The editor previews authored angles. On the table, motor force and hinge stops affect how closely the joints follow them.
 
@@ -103,6 +113,10 @@ Open **Advanced → Labels**. Choose a quick button or type a word and press Ent
 | --- | --- | --- |
 | Creature | character, player, animal, humanoid, critter | Makes a design inhabitable. Set speed, jump speed, viewpoint and optional ground IK. |
 | Holdable | item, tool, handheld, grabbable | Defines a grip for a creature to carry this object. |
+| Swingable | sword, bat, axe | Swings in the holder’s hand and plays its Swing animation if available. |
+| Ball | basketball, soccer ball, orb | Can be thrown. Rounded 3D balls can roll and bounce. |
+| Throwable | frisbee, rock, tossable | Throws the object with its existing shape. |
+| Target | goal, hoop, net | Sets an aim point and direction for throws. |
 | Launcher | gun, shooter, cannon | Fires an embedded copy of a saved design. Set muzzle, speed and delay between shots. |
 | Projectile | ammo, bullet, missile | Marks a design as ammunition. Any saved design without a launcher can be used as a payload. |
 
@@ -111,9 +125,19 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 - **Creature** works with a single rigid piece and no animations. Glue parts or connect them with hinges so they move together. Pick a torso face for a stable camera. Standing and walking follow changes in leg length to keep the lowest point on the mat. Powered joints hold the chosen pose while standing, including with **Walking ground IK** off. New automatic idle clips leave hips, knees and ankles at their Fold angles. Optional **Walking ground IK** adjusts powered joints near the floor. It does not plan steps over obstacles. Ragdoll releases the motors and upright control. Other players can still grab you.
 - **Launcher** uses a snapshot of the selected save. Start with a small cutout, save it, then select it under **Payload** on a different design. Place the muzzle just outside the body to avoid colliding with the launcher. Each shot becomes a regular object and counts toward the table limit. Add Holdable to use the launcher while inhabiting a creature.
 
+## Play with objects
+
+Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. When opening Paper pal, press Enter on **person** before placing it. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
+
+In **Advanced → Labels**, give a Ball or Throwable and a Target the same **Preferred match** word. People favour that pair but can still aim at other targets. Leave the field blank for no preference.
+
+Pick up the **Sword** with **G** and press **F** to swing. People with suitable arm joints get an editable Swing clip when described. For an older character, add a Swing clip in **Advanced → Animate** or describe it as a person again. **G** drops what you're carrying.
+
 ## Guide or rescue a creature
 
-Creatures wander and pause on their own. Dogs also chase the latest object you throw and then resume wandering. Flick a loose object and release it to try this. A **static** description starts with AI off. Selecting a creature shows **Wander**, **Wander + chase** and **AI off**. This menu affects the current table instance. Set **Advanced → Labels → Creature → Behaviour** and save the design to keep a different default.
+Creatures wander and pause on their own. People sometimes pick things up, try a tool, swing a sword or aim a throw. Dogs investigate loose objects, carry small items in their mouths and chase throws. Flick the cottage and watch a dog stop at the wall. You can take an item from a creature by grabbing it.
+
+Select a creature to toggle **AI on** or **AI off** for this table. To change its saved default, use **Advanced → Labels → Creature → AI** and save. A **static** description starts with AI off.
 
 Choose **Follow mouse** and point or tap on the table. This works with AI off. Choose **Stop following** or press Esc to resume the selected behaviour. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer toward a target directly, so guide them around a wall in stages.
 
@@ -131,11 +155,11 @@ When a flap moves, any pieces glued onto it move with it. Loose pieces simulate 
 
 ## Snapping and colour
 
-**Grid snap** starts on. **Smart snap** starts on in both views. In Cut it finds corners, edge midpoints, nearby edges and horizontal or vertical alignments. Explicit grid snapping takes priority. In Fold it catches common angles every 15° and aligns nearby vertices and edge midpoints while arranging. Typed angles stay exact.
+In Cut, **Grid snap** and **Smart snap** start off. Smart snap finds corners, edge midpoints, nearby edges and horizontal or vertical alignments. Explicit grid snapping takes priority. In Fold, Smart snap starts on. It catches common angles every 15° and aligns nearby vertices and edge midpoints while arranging. Typed angles stay exact.
 
 A snapped **Rectangle** includes its starting cell in either drag direction. Click once for a single cell. On triangular and hexagonal grids the rectangle encloses the cell.
 
-Turn **Snap** off to see **Detail** for Freehand, Marker and Eraser. The default of 25 simplifies small wiggles. At 100 you get the former precision. Use **Draw → Eraser** to restore the cardboard texture under marker strokes and fills. Adjust Width to change the brush size. Use **Erase folds** for creases.
+With **Snap** off you can adjust **Detail** for Freehand, Marker and Eraser. The default of 25 simplifies small wiggles. At 100 you get the former precision. Use **Draw → Eraser** to restore the cardboard texture under marker strokes and fills. Adjust Width to change the brush size. Use **Erase folds** for creases.
 
 Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add colour** starts from the selected swatch and supports HSV sliders and six-digit hex. The sidebar shows visible colours and keeps unused swatches available for this editing session. Reopening a design rebuilds the palette from its visible paint.
 
@@ -151,7 +175,8 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | I | Inhabit the selected creature or leave it |
 | WASD, drag, Space | Move, look and jump while inhabiting |
 | V, R, Esc | Switch first/third person, toggle ragdoll, leave creature |
-| G, F while inhabiting | Pick up or drop a nearby Holdable, fire a launcher |
+| G while inhabiting | Pick up a nearby item or drop it |
+| F while inhabiting | Swing, shoot, or throw toward a target ahead |
 | X on the table | Fire the selected launcher |
 | P | Toggle the selected design’s motors |
 | Hold Shift while grabbing | Move left, right, up or down in a vertical plane facing the camera |

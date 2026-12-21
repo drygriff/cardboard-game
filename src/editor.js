@@ -15,6 +15,7 @@ import { Animator } from './animator.js'
 import { regular } from './shapes.js'
 import { filterFolds, withIdle } from './motion.js'
 import { foldList, scrubNumbers } from './controls.js'
+import { PrimitiveTool, primitiveUI } from './primitive-tool.js'
 import { StripTool, stripUI } from './strip-tool.js'
 import { atlas, kraftFill, drawInk } from './material.js'
 
@@ -41,7 +42,10 @@ const tools = {
   erase: ['Erase folds', 'Click a crease or swipe through several. Undo restores the whole stroke.'],
   ink: ['Draw', 'Draw, fill a panel, or erase ink to reveal the cardboard.'],
   base: ['Base', 'Click a panel to keep it still when folding.'],
-  delete: ['Discard', 'Click a loose piece to remove it.'],
+  primitive: [
+    'Primitives',
+    'Click to place or drag to set size and rotation. Shift locks 15° steps. On a fresh sheet the net replaces the blank. Overlapping nets go beside your work.',
+  ],
 }
 const button = (id, label, ico, cls = 'plain') =>
   '<button class="' +
@@ -64,6 +68,24 @@ const pick = (name, values) =>
 const stage = $('#studio')
 const $s = (s) => stage.querySelector(s)
 const colors = { keep: '#157862', cut: '#bf3928', add: '#1763af' }
+const groups = {
+  Shapes: ['rect', 'oval', 'poly', 'regular', 'primitive'],
+  More: ['line', 'wrap', 'erase', 'base'],
+}
+const toolButton = (name) =>
+  `<button class="plain" data-draw="${name}" title="${tools[name][0]}">${icon(name)}<span>${tools[name][0]}</span></button>`
+function menus(open) {
+  for (const name of Object.keys(groups)) {
+    const menu = $('#cut' + name)
+    const trigger = $s('[data-tools="' + name + '"]')
+    menu.hidden = name !== open
+    trigger.setAttribute('aria-expanded', !menu.hidden)
+    if (!menu.hidden) {
+      const top = trigger.getBoundingClientRect().top - $s('.flat').getBoundingClientRect().top
+      menu.style.top = Math.max(6, Math.min(top, $s('.flat').clientHeight - menu.offsetHeight - 6)) + 'px'
+    }
+  }
+}
 const html = `
 <div class="editorTop between">
  <div class="row">${button('exit', 'Close editor', 'close')}<input id="title" maxlength="36" aria-label="Design name" autocapitalize="sentences">
@@ -73,21 +95,23 @@ const html = `
  <div class="row">${button('new', 'New sheet', 'new')}${button('load', 'Design library', 'folder')}${button('save', 'Save to this browser', 'save')}<button class="primary" id="place" data-cmd="place">Place object</button></div>
 </div>
 <div class="work">
- <aside class="tools">${Object.entries(tools)
+ <aside class="tools">
+ ${['select', 'free', 'ink', 'fold'].map(toolButton).join('')}
+ <hr>
+ ${Object.keys(groups)
    .map(
-     ([name, [label]]) =>
-       '<button class="plain" data-draw="' +
-       name +
-       '" title="' +
-       label +
-       '">' +
-       icon(name) +
-       '<span>' +
-       label +
-       '</span></button>',
+     (name) =>
+       `<button class="plain" data-tools="${name}" aria-label="${name}" aria-controls="cut${name}" aria-expanded="false">${icon(name === 'Shapes' ? 'shapes' : 'more')}<span>${name}</span>${icon('arrow')}</button>`,
    )
-   .join('')}</aside>
+   .join('')}
+ </aside>
  <div class="flat"><canvas id="pattern" aria-label="Cutting area"></canvas>
+ ${Object.entries(groups)
+   .map(
+     ([name, ids]) =>
+       `<div class="cutMenu paper" id="cut${name}" hidden>${ids.map(toolButton).join('')}</div>`,
+   )
+   .join('')}
  <div class="zoom row">${button('minus', 'Zoom out', 'minus')}<button data-cmd="fit" class="plain" title="Fit sheet">100%</button>${button('plus', 'Zoom in', 'plus')}<button class="plain" data-cmd="grid">${icon('grid')} Snap</button><select id="gridKind" aria-label="Grid shape" title="Grid shape"><option value="square">Square</option><option value="triangle">Triangular</option><option value="hex">Hexagonal</option></select></div>
  <div class="hint"></div>${smartButton('Cut')}</div>
  ${foldTools()}
@@ -102,6 +126,7 @@ const html = `
    ['add', 'Add'],
  ])}</div>
  <label id="regularOptions" hidden>Sides <input id="sides" type="number" value="6" min="3" max="64"></label>
+ ${primitiveUI}
  ${stripUI}
  <div id="inkOptions">${pick('brush', [
    ['pen', 'Marker'],
@@ -171,9 +196,9 @@ export class Editor {
     }
     this.slit = 5
     this.mode = 'keep'
-    this.cutSnap = true
+    this.cutSnap = false
     this.foldSnap = true
-    this.snap = true
+    this.snap = false
     this.joints = new Set()
     this.multi = false
     this.showJoints = true
@@ -182,6 +207,7 @@ export class Editor {
     this.description = new Description(this)
     this.library = new DesignLibrary(this)
     stage.addEventListener('pointerdown', (ev) => {
+      if (!ev.target.closest('[data-tools],.cutMenu')) menus()
       if (!ev.target.closest('#advanced')) $('#advanced').open = false
     })
     $('#foldDetails').onclick = () => {
@@ -190,6 +216,7 @@ export class Editor {
       $('#foldDetails').setAttribute('aria-pressed', on)
     }
     $('#standQuick').onclick = () => this.commit({ ...this.d, stand: !this.d.stand })
+    this.solid = new PrimitiveTool(this)
     this.strip = new StripTool(this)
     scrubNumbers(stage, this)
     $('#sides').onchange = (e) => (e.target.value = clamp(Math.round(+e.target.value), 3, 64))
@@ -208,12 +235,12 @@ export class Editor {
     el.onpointermove = (e) => this.move(e)
     el.onpointerup = (e) => this.finish(e)
     el.onpointercancel = () => this.cancel()
-    el.onpointerleave = () => {
+    el.addEventListener('pointerleave', () => {
       if (this.brushTip) {
         this.brushTip = null
         this.draw()
       }
-    }
+    })
     el.onwheel = (e) => {
       e.preventDefault()
       this.magnify(Math.exp(-e.deltaY * 0.001 * sensitivity('zoom')), e)
@@ -379,6 +406,16 @@ export class Editor {
         .forEach((b) => b.classList.toggle('active', b.dataset[key] === value))
     }
     $('#cutMode').hidden = !['free', 'poly', 'oval', 'rect', 'regular'].includes(this.tool)
+    this.solid.options()
+    for (const [name, items] of Object.entries(groups)) {
+      const trigger = $s('[data-tools="' + name + '"]')
+      const current = items.includes(this.tool)
+      trigger.classList.toggle('active', current)
+      trigger.querySelector('span').textContent = current ? tools[this.tool][0] : name
+      trigger.querySelector('svg').outerHTML = icon(
+        current ? this.tool : name === 'Shapes' ? 'shapes' : 'more',
+      )
+    }
     $('#regularOptions').hidden = this.tool !== 'regular'
     $('#toolTitle').textContent = tools[this.tool][0]
     $('#details').textContent = this.colours.picking
@@ -536,6 +573,7 @@ export class Editor {
       }
       if (record) this.record(this.d)
       if (this.d.paper !== next.paper) this.selection.clear()
+      this.solid.reset()
       this.file = file
       if (this.d.folds.length !== next.folds.length || this.d.paper !== next.paper) this.joints.clear()
       this.d = next
@@ -666,6 +704,7 @@ export class Editor {
       c.stroke()
     }
     if (this.tool === 'select') this.selection.draw(c, z)
+    if (this.tool === 'primitive') this.solid.draw(c, z)
     if (this.tool === 'wrap') this.strip.draw(c, z)
     if (this.guide) {
       c.beginPath()
@@ -738,7 +777,7 @@ export class Editor {
       y = (e.clientY - b.top - this.y) / this.z
     if (this.tool === 'wrap' || this.tool === 'select' || (this.tool === 'rect' && this.snap))
       return round([x, y])
-    if (this.snap && !this.colours.picking && !['erase', 'base', 'delete'].includes(this.tool)) {
+    if (this.snap && !this.colours.picking && !['erase', 'base'].includes(this.tool)) {
       ;[x, y] = nearest(this.gridKind, x, y)
     }
     this.guide = null
@@ -775,6 +814,7 @@ export class Editor {
     }
     const p = this.point(e)
     if (this.tool === 'select') return this.selection.start(p, e.shiftKey)
+    if (this.tool === 'primitive') return this.solid.start(p)
     if (this.tool === 'wrap') return this.strip.start(p)
     if (this.colours.picking) return this.colours.sample(p)
     if (this.tool === 'rect' && this.snap) {
@@ -806,12 +846,8 @@ export class Editor {
           }
       }
     }
-    if (this.tool === 'base' || this.tool === 'delete') {
-      const paper = this.d.paper.filter((poly) => !inside(poly, p))
-      if (paper.length === this.d.paper.length) return
-      if (this.tool === 'base') this.commit({ ...this.d, base: p })
-      else if (!paper.length) toast('Keep one piece of cardboard.')
-      else this.changePaper(paper)
+    if (this.tool === 'base') {
+      if (this.d.paper.some((poly) => inside(poly, p))) this.commit({ ...this.d, base: p })
       return
     }
     if (this.tool === 'poly' && this.stroke) {
@@ -836,6 +872,7 @@ export class Editor {
       return
     }
     if (this.tool === 'select') return this.selection.move(this.point(e))
+    if (this.tool === 'primitive') return this.solid.move(this.point(e), e.shiftKey)
     if (this.tool === 'wrap') return this.strip.move(this.point(e))
     if (this.tool === 'ink' && this.brush !== 'fill' && !this.colours.picking) {
       this.brushTip = this.point(e)
@@ -862,6 +899,8 @@ export class Editor {
     this.draw()
   }
   cancel() {
+    menus()
+    this.solid.reset()
     this.selection.clear()
     this.selection.render()
     this.strip.reset()
@@ -881,6 +920,10 @@ export class Editor {
       return
     }
     if (this.tool === 'select') return this.selection.finish(this.point(e))
+    if (this.tool === 'primitive' && this.solid.anchor) {
+      this.solid.move(this.point(e), e.shiftKey)
+      return this.solid.add()
+    }
     if (this.tool === 'wrap' && this.strip.anchor) return this.strip.add()
     if (this.erasing) {
       this.eraseTo(this.point(e))
@@ -946,6 +989,7 @@ export class Editor {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
       return
     }
+    if (e.key === 'Escape' && $s('.cutMenu:not([hidden])')) return menus()
     if (e.target.matches('input') && e.key === 'Escape') {
       e.target.blur()
       return
@@ -1005,7 +1049,7 @@ export class Editor {
         return
       }
       if (this.colours.picking) return this.colours.toggle()
-      if (this.stroke || this.erasing || this.strip.edge) this.cancel()
+      if (this.stroke || this.erasing || this.strip.edge || this.solid.plan) this.cancel()
       else this.close()
     }
     if (e.key === 'Enter') {
@@ -1023,12 +1067,17 @@ export class Editor {
   }
   click(btn, event) {
     if (!btn) return
+    if (btn.dataset.tools) {
+      const name = btn.dataset.tools
+      return menus($('#cut' + name).hidden ? name : null)
+    }
     if (btn.dataset.pieceAction) return this.selection.action(btn.dataset.pieceAction)
     const { cmd, draw, mode, color, brush } = btn.dataset
     if (draw || mode || color || brush) {
       this.cancel()
       if (draw) {
         this.tool = draw
+        if (draw === 'primitive') this.solid.update()
         $s('.properties').scrollTop = 0
       }
       if (mode) this.mode = mode

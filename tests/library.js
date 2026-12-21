@@ -27,7 +27,7 @@ try {
     () => [...document.querySelectorAll('#cards img')].filter((i) => i.naturalWidth).length >= 6,
   )
   await snap('library')
-  assert.equal(await p.locator('.designCard').count(), 11)
+  assert.equal(await p.locator('.designCard').count(), 16)
   assert.deepEqual(await state(), old)
   await click(card + '.libOpen')
   assert.equal(await p.inputValue('#title'), old[0].name)
@@ -106,6 +106,7 @@ try {
   await click('[data-example=person]')
   await p.setViewportSize({ width: 1100, height: 740 })
   await click('.steps [data-cmd=pattern]')
+  await click('[data-tools=More]')
   await click('[data-draw=erase]')
   await click('[data-cmd=eraseAll]')
   await click('.steps [data-cmd=describe]')

@@ -38,7 +38,12 @@ export async function count(p, n) {
   assert.equal(parseInt(result), n)
 }
 export async function draw(p, tool, points) {
-  await p.click('[data-draw=' + tool + ']')
+  const target = p.locator('[data-draw=' + tool + ']')
+  if (!(await target.isVisible())) {
+    const parent = await target.evaluate((b) => b.parentElement.id)
+    await p.click('[aria-controls="' + parent + '"]')
+  }
+  await target.click()
   const { x, y, width: w, height: h } = await p.locator('#pattern').boundingBox()
   const z = Math.min(w / 950, h / 690)
   const move = ([u, v]) => p.mouse.move(x + w / 2 + (u - 500) * z, y + h / 2 + (v - 380) * z)
@@ -50,6 +55,7 @@ export async function draw(p, tool, points) {
 export async function make(p, name) {
   await p.click('#create')
   await p.fill('#title', name)
+  if ((await p.getAttribute('[data-cmd=grid]', 'aria-pressed')) === 'false') await p.click('[data-cmd=grid]')
   await draw(p, 'rect', [
     [230, 214],
     [780, 515],

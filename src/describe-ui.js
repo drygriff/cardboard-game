@@ -28,10 +28,13 @@ const names = {
   holdable: 'Holdable',
   tool: 'Tool',
   projectile: 'Projectile',
+  ball: 'Ball',
+  throwable: 'Throwable',
+  target: 'Target',
   object: 'Object',
 }
 const exampleWords = ['Person', 'Fast dog', 'Bug', 'Handheld cannon', 'Tiny projectile', 'Moving fan']
-const tools = { holdable: 'Grip', launcher: 'Muzzle' }
+const tools = { holdable: 'Grip', launcher: 'Muzzle', target: 'Aim point' }
 const line = (key, txt) => `<button class="plain" data-mark="${key}">${esc(txt)}</button>`
 const instructions = 'Drag to orbit · Scroll to zoom'
 
@@ -190,7 +193,7 @@ export class Description {
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => c.frames.some((row) => row.some((v, i) => v != null && d.folds[i].hinge?.powered)))
     const weapon = tag(d, 'launcher')
-    const hasTools = weapon || tag(d, 'holdable')
+    const hasTools = weapon || tag(d, 'holdable') || tag(d, 'target')
     const tags = [
       Object.hasOwn(names, s.kind) ? names[s.kind] : 'Object',
       ...labels.filter((w) => w !== s.kind),
@@ -203,13 +206,19 @@ export class Description {
         : 'Rigid creature · Can walk and jump'
       : weapon
         ? 'Press X on the table to fire.'
-        : tag(d, 'holdable')
-          ? 'Pick it up with G as a creature.'
-          : tag(d, 'projectile')
-            ? 'Save to use as a payload.'
-            : nJoints
-              ? nJoints + ' powered joints'
-              : 'Ordinary cardboard'
+        : tag(d, 'swingable')
+          ? 'Pick up with G and swing with F.'
+          : tag(d, 'ball') || tag(d, 'throwable')
+            ? 'Pick up with G and throw with F.'
+            : tag(d, 'holdable')
+              ? 'Pick it up with G as a creature.'
+              : tag(d, 'target')
+                ? 'Throwables can aim here. Adjust parts to move the aim point.'
+                : tag(d, 'projectile')
+                  ? 'Save to use as a payload.'
+                  : nJoints
+                    ? nJoints + ' powered joints'
+                    : 'Ordinary cardboard'
     const options = this.e
       .saved()
       .map((a, i) => (tag(a, 'launcher') ? '' : `<option value="${i}">${esc(a.name)}</option>`))
@@ -223,7 +232,7 @@ export class Description {
       }
       <div class="wordChips">${tags.map((w) => '<b>' + esc(w) + '</b>').join('')}</div>
       <strong>${message}</strong>
-      ${t ? '<p>' + { off: 'AI off', wander: 'Wanders', chase: 'Wanders and chases thrown objects' }[defaultBehaviour(t, d)] + ' · Change on the table or in Labels.</p>' : ''}
+      ${t ? '<p>' + (defaultBehaviour(t, d) === 'off' ? 'AI off' : 'AI on') + ' · Change on the table or in Labels.</p>' : ''}
       ${
         clips.length
           ? `<div class="row"><select id="motionChoice" class="propsSelect" aria-label="Preview animation">${clips.map(({ c, i }) => `<option value="${i}">${esc(c.name)}</option>`).join('')}</select>

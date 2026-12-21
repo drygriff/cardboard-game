@@ -22,16 +22,33 @@ export const families = {
   holdable: { names: 'item handheld tool grabbable portable carryable' },
   tool: {
     parent: 'holdable',
-    names:
-      'hammer sword axe ax wand shovel pickaxe bat knife spear stick shield staff umbrella club mallet paddle torch key wrench',
+    names: 'wand shovel spear stick shield staff umbrella paddle torch key wrench',
   },
+  swingable: {
+    names: 'sword sabre saber blade dagger knife hammer axe ax bat club mallet pickaxe',
+    extra: ['tool'],
+  },
+  throwable: { names: 'tossable rock stone frisbee', extra: ['holdable'] },
+  ball: {
+    names: 'orb sphere volleyball baseball softball tennisball handball dodgeball',
+    extra: ['holdable', 'projectile'],
+  },
+  basketball: { parent: 'ball', match: 'basketball', names: 'bball' },
+  soccerball: { parent: 'ball', match: 'soccer', names: 'football' },
+  target: { names: 'goal net hoop basket bullseye' },
+  basketballhoop: {
+    parent: 'target',
+    match: 'basketball',
+    names: 'basketballnet basketballgoal basketballbasket bballhoop',
+  },
+  soccernet: { parent: 'target', match: 'soccer', names: 'soccergoal footballgoal footballnet' },
   launcher: { names: 'shooter cannon turret catapult' },
   gun: {
     parent: 'launcher',
     extra: ['holdable'],
     names: 'pistol rifle blaster shotgun revolver bazooka slingshot bow crossbow handgun weapon musket',
   },
-  projectile: { names: 'bullet ammo missile rocket pellet dart arrow ball snowball cannonball bolt grenade' },
+  projectile: { names: 'bullet ammo missile rocket pellet dart arrow snowball cannonball bolt grenade' },
   machine: { names: 'moving motorized motorised animated flapping fan motor engine propeller' },
 }
 const aliases = new Map()
@@ -76,7 +93,19 @@ export function interpret(text) {
     else if (key !== 'machine') words.add(key)
     for (const x of def.extra ?? []) add(x)
   }
-  for (const word of phrase.split(' ')) {
+  // Resolve multi-word nouns before their components, so a basketball hoop
+  // gets a target point without also becoming a throwable basketball.
+  const tokens = phrase.split(' ')
+  for (let i = 0; i < tokens.length; i++) {
+    let word = tokens[i]
+    for (let n = Math.min(3, tokens.length - i); n > 1; n--) {
+      const compound = tokens.slice(i, i + n).join('')
+      if (aliases.has(compound)) {
+        word = compound
+        i += n - 1
+        break
+      }
+    }
     if (!word || ignore.has(word)) continue
     const key = aliases.get(word) ?? (word.endsWith('s') ? aliases.get(word.slice(0, -1)) : null)
     if (key) add(key)
@@ -85,13 +114,25 @@ export function interpret(text) {
   }
   if (payload) add('launcher')
   const kind =
-    ['person', 'dog', 'creature', 'gun', 'launcher', 'tool', 'holdable', 'projectile', 'machine'].find((k) =>
-      categories.has(k),
-    ) ?? 'object'
+    [
+      'person',
+      'dog',
+      'creature',
+      'gun',
+      'launcher',
+      'target',
+      'ball',
+      'throwable',
+      'tool',
+      'holdable',
+      'projectile',
+      'machine',
+    ].find((k) => categories.has(k)) ?? 'object'
   return {
     text,
     kind,
     words: [...words],
+    match: [...categories].map((k) => families[k].match).find(Boolean),
     traits: [...traits],
     unknown,
     payload: payload?.replace(/^(the|a|an) /, ''),

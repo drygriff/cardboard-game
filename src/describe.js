@@ -3,7 +3,7 @@ import { rig } from './assembly.js'
 import { compile, pack, unpack, clamp, sheet, rect, cut } from './pattern.js'
 import { tag, labels } from './motion.js'
 import { interpret, normalize } from './vocabulary.js'
-import { graph, findPanel, pointLabel, toolPoints, suggestCreases } from './features.js'
+import { graph, findPanel, pointLabel, toolPoints, targetPoint, suggestCreases } from './features.js'
 import { anatomy, animateBody } from './anatomy.js'
 
 export function pellet() {
@@ -147,6 +147,9 @@ export function describe(d, text, saved = [], options = {}) {
   }
   const model = rig(next)
   const tools = words.some((w) => w === 'launcher' || w === 'holdable') ? toolPoints(g, model, kind) : {}
+  if (words.includes('target')) tools.target = targetPoint(g, model)
+  if (words.includes('ball') || words.includes('throwable'))
+    tools.holdable = pointLabel(g, model, { p: g.panels[0], v: g.center }, g.panels[0].normal)
   for (const word of words) {
     const existing = tag(next, word)
     const t = { word, piece: g.panels[0].piece, ...structuredClone(labels[word].defaults), generated: true }
@@ -160,6 +163,7 @@ export function describe(d, text, saved = [], options = {}) {
       })
     }
     if (tools[word]) Object.assign(t, tools[word])
+    if ('match' in t) t.match = spec.match ?? ''
     if (word === 'launcher') {
       t.ammo = options.ammo ?? payload(saved, spec)
       t.cooldown = traits.includes('automatic') ? 0.2 : 0.6

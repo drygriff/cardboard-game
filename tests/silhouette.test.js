@@ -65,7 +65,7 @@ test('hips follow the leg split, even when the hands reach past it or down to th
       assert.ok(root > 0 && root < 0.18)
       assert.ok(knee > 0.43 && knee < 0.65)
     }
-    assert.equal(accepted.clips.length, 4)
+    assert.equal(accepted.clips.length, 5)
     assert.equal(rig(accepted).joints.length, accepted.folds.length)
     assert.equal(suggestCreases(accepted, 'person'), accepted)
   }
