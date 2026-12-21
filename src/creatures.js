@@ -102,7 +102,7 @@ export function lowest(group, body) {
   }
   return best.add(body.translation())
 }
-function free(item) {
+export function freeToMove(item) {
   return (
     item.creature &&
     !item.ragdoll &&
@@ -113,7 +113,7 @@ function free(item) {
 export function moveCreature(item, dt, thrown) {
   if (!item.creature) return ''
   const c = item.creature
-  c.active = free(item)
+  c.active = freeToMove(item)
   steer(item, dt, thrown)
   c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
   if (!c.active) {

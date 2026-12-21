@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Table, init } from '../src/world.js'
-import { examples } from '../src/examples.js'
+import { examples, walker } from '../src/examples.js'
 import { describe, examplesForDescription, pellet } from '../src/describe.js'
 import { basketball, hoop, soccerGoal, sword } from '../src/playthings.js'
 import { sheet, compile } from '../src/pattern.js'
@@ -178,4 +178,117 @@ test('human AI fires a launcher and releases ordinary items on a takeover or del
     until(() => person.carrying === scrap.id, 800)
     act(person, 'delete')
     assert.ok(!scrap.held && !t.hands.size)
+  }))
+test('only the guide can suggest an item and aim a throw, even with AI off', () =>
+  simulate(({ t, add, act, until }) => {
+    const person = add(character('person'), 0, 4)
+    const ball = add(basketball(), 0, 0)
+    const other = add(sword(), 1, 4)
+    add(hoop(), -5, 0)
+    const net = add(soccerGoal(), 0, -5)
+    act(person, 'behaviour', { mode: 'off' })
+    act(person, 'guide')
+    act(person, 'interact', { object: ball.id })
+    t.act('guest', { type: 'interact', id: person.id, object: other.id })
+    act(person, 'target', { at: [5, 4] })
+    until(() => person.carrying === ball.id, 200)
+    act(person, 'interact', { object: net.id })
+    until(() => t.thrown?.item === ball)
+    assert.ok(ball.body.linvel().z < -4)
+    assert.equal(person.creature.guide, 'player')
+    assert.equal(person.creature.behaviour, 'off')
+    act(person, 'target', { at: [4, 1] })
+    until(() => root(person).x > 3)
+    assert.ok(!t.hands.size && !person.creature.intent)
+  }))
+test('guided fetch tracks a moving toy, yields to a table click and ends on disconnect', () =>
+  simulate(({ t, add, act, until }) => {
+    const dog = add(character('dog'), 0, 4)
+    const ball = add(basketball())
+    const other = add(basketball(true), -5, 4)
+    act(dog, 'guide')
+    act(dog, 'interact', { object: ball.id })
+    until(() => root(dog).z < 3)
+    ball.body.setTranslation({ x: 3, y: 0.18, z: 0 }, true)
+    t.noteThrow(other, other.body)
+    until(() => dog.carrying === ball.id)
+    assert.ok(root(dog).x > 1.8)
+    act(dog, 'target', { at: [0, 4], redirect: true })
+    assert.ok(!ball.held && !dog.creature.intent)
+    assert.equal(dog.creature.guide, 'player')
+    act(dog, 'interact', { object: other.id })
+    until(() => dog.carrying === other.id)
+    t.forget('player')
+    assert.ok(!other.held && !dog.creature.guide && !dog.creature.intent && !t.hands.size)
+  }))
+test('suggestions respect pins, player hands, deletion and changes of mind', () =>
+  simulate(({ t, add, act, until }) => {
+    const person = add(character('person'), 0, 4)
+    const blade = add(sword())
+    const ball = add(basketball(), 3, 0)
+    act(person, 'guide')
+    act(blade, 'pin')
+    act(person, 'interact', { object: blade.id })
+    until(() => !person.creature.intent)
+    assert.ok(root(person).z < 1.5 && blade.body.isFixed() && !person.carrying)
+    act(blade, 'pin')
+    act(person, 'interact', { object: blade.id })
+    until(() => person.swing)
+    act(person, 'interact', { object: ball.id })
+    assert.ok(!person.carrying && !person.swing && !blade.held)
+    t.act('guest', { type: 'grab', id: ball.id })
+    until(() => !person.creature.intent)
+    assert.equal(ball.held, 'guest')
+    assert.throws(() => act(person, 'interact', { object: ball.id }), /holding/)
+    act(person, 'interact', { object: blade.id })
+    act(blade, 'delete')
+    t.step()
+    assert.ok(!person.creature.intent)
+    assert.equal(person.creature.guide, 'player')
+  }))
+test('a nearby hand gets attention without losing the item, then a quiet drop can interrupt a rest', () =>
+  simulate(({ t, add, act, until }) => {
+    const person = add(character('person'))
+    const tool = add(describe(pellet(), 'hammer'), 4, 0)
+    const far = add(character('dog'), -6, 0)
+    person.creature.wait = far.creature.wait = 30
+    act(tool, 'grab')
+    act(tool, 'move', { p: [1.35, 0.4, 0] })
+    until(() => person.creature.yaw < -1.45, 50)
+    assert.equal(tool.held, 'player')
+    assert.ok(!person.carrying && !far.creature.destination)
+    act(tool, 'release')
+    assert.ok(!t.thrown && !far.creature.intent)
+    until(() => person.swing, 120)
+    assert.equal(person.carrying, tool.id)
+    until(() => !tool.held)
+    assert.ok(!person.creature.intent && !t.hands.size)
+  }))
+test('drop interest is optional, local and never takes over a guide, disabled AI or pilot', () =>
+  simulate(({ t, add, act, until }) => {
+    const creature = add(walker())
+    const toy = add(basketball(), 1.45, 0)
+    const offer = () => {
+      act(toy, 'grab')
+      act(toy, 'release')
+    }
+    act(creature, 'behaviour', { mode: 'off' })
+    offer()
+    assert.ok(!creature.creature.intent)
+    act(creature, 'behaviour', { mode: 'wander' })
+    act(creature, 'guide')
+    offer()
+    assert.ok(!creature.creature.intent)
+    act(creature, 'inhabit')
+    offer()
+    assert.ok(!creature.creature.intent)
+    act(creature, 'exit')
+    t.random = () => 0.99
+    offer()
+    assert.ok(!creature.creature.intent)
+    t.random = () => 0.3
+    offer()
+    until(() => creature.carrying === toy.id, 90)
+    act(toy, 'grab')
+    assert.ok(!creature.creature.intent && !creature.carrying)
   }))

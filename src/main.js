@@ -1,5 +1,6 @@
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { Pilot } from './pilot.js'
+import { actionFor } from './play.js'
 import { tag, behaviours, enabledBehaviour } from './motion.js'
 import { View } from './view.js'
 import { Table, init, coords, limit } from './world.js'
@@ -55,10 +56,13 @@ const status = (item, part) =>
   )
 let guiding,
   guidePoint,
+  guideCarry,
   sentAt = 0
 function stopGuide() {
-  if (guiding) send({ type: 'stopGuide' })
-  guiding = guidePoint = null
+  if (!guiding) return
+  send({ type: 'stopGuide' })
+  guiding = guidePoint = guideCarry = null
+  updateTips()
 }
 function guideAt(x, y) {
   const point = view.point(x, y)
@@ -95,7 +99,8 @@ function select(id, part = 0) {
     if (mine) return stopGuide()
     guiding = id
     send({ type: 'guide', id })
-    toast('Point or tap on the table. Esc stops following.')
+    updateTips()
+    toast('Point to lead. Click or tap an object to try it. Esc stops following.')
   }
   $('#inhabit').disabled = !!item.pilot
   $('#inhabit').textContent = item.pilot ? 'Occupied' : 'Inhabit'
@@ -122,8 +127,18 @@ function setTool(t) {
     b.setAttribute('aria-pressed', b.dataset.tool === t)
   }
   if (tool !== 'grab') select()
+  updateTips()
+}
+function updateTips() {
+  const carried = view.entries.get(guideCarry)
+  if (carried) {
+    $('#tips').textContent = 'Carrying ' + carried.d.name + '  •  Click the table to drop  •  Esc to stop'
+    return
+  }
   $('#tips').innerHTML = {
-    grab: 'Drag to grab <em>•</em> Right drag to orbit <em>•</em> Scroll to zoom',
+    grab: guiding
+      ? 'Click an object to interact <em>•</em> Click the table to redirect <em>•</em> Esc to stop'
+      : 'Drag to grab <em>•</em> Right drag to orbit <em>•</em> Scroll to zoom',
     pin: 'Click an object to pin or unpin it',
     copy: 'Click an object to duplicate it',
     edit: 'Click an object to open its pattern',
@@ -238,8 +253,10 @@ function down(e) {
   if (e.button === 0 && id) {
     const part = view.hitPart
     const o = view.entries.get(id).parts[part]
-    select(id, part)
-    if (o.pin) {
+    // Keep the creature selected until we know this is a drag rather than a tap.
+    const suggest = guiding && id !== guiding
+    if (!suggest) select(id, part)
+    if (o.pin && !suggest) {
       toast('Pinned. Use Pin to release it.')
       return
     }
@@ -247,6 +264,7 @@ function down(e) {
     drag = {
       id,
       part,
+      suggest,
       x,
       y,
       p: o.mesh.position.clone(),
@@ -257,6 +275,8 @@ function down(e) {
   } else {
     if (!e.button && guiding) {
       guideAt(x, y)
+      send({ id: guiding, type: 'target', at: guidePoint, redirect: true })
+      guidePoint = null
       return
     }
     if (!e.button) select()
@@ -332,7 +352,13 @@ function move(e) {
   if (!drag) {
     if (guiding) guideAt(x, y)
     hover = view.hit(x, y)
-    canvas.style.cursor = hover ? (tool === 'grab' ? 'grab' : 'pointer') : guiding ? 'crosshair' : 'default'
+    canvas.style.cursor = hover
+      ? tool === 'grab' && !guiding
+        ? 'grab'
+        : 'pointer'
+      : guiding
+        ? 'crosshair'
+        : 'default'
     return
   }
   if (drag.pointer !== e.pointerId) return
@@ -340,8 +366,14 @@ function move(e) {
   if (drag.id && e.pointerType === 'mouse' && !(e.buttons & 1)) return up(e)
   const dx = x - drag.x,
     dy = y - drag.y
-  if (!drag.moving && Math.hypot(dx, dy) < 4) return
+  const threshold = drag.suggest && e.pointerType === 'touch' ? 10 : 4
+  if (!drag.moving && Math.hypot(dx, dy) < threshold) return
   if (!drag.moving) {
+    if (drag.suggest) {
+      const part = view.entries.get(drag.id)?.parts[drag.part]
+      if (!part || part.pin) return release()
+      select(drag.id, drag.part)
+    }
     drag.moving = true
     if (drag.id) {
       send({ type: 'grab', id: drag.id, part: drag.part })
@@ -363,6 +395,16 @@ function up(e) {
   touches.delete(e.pointerId)
   pinch = null
   if (drag?.pointer !== e.pointerId) return
+  if (drag.suggest && !drag.moving && guiding && e.type === 'pointerup') {
+    const creature = view.entries.get(guiding)
+    const item = view.entries.get(drag.id)
+    if (creature && item) {
+      guidePoint = null
+      const aim = tag(creature.d, 'creature').profile === 'person' && actionFor(item.d) === 'Throw'
+      toast(creature.d.name + ' → ' + item.d.name + (aim ? ' · Click a target to aim.' : ''))
+      send({ type: 'interact', id: guiding, object: item.id })
+    }
+  }
   if (drag.id && drag.moving) sound(224)
   release()
 }
@@ -375,7 +417,7 @@ function bind() {
   canvas.onpointerup = canvas.onpointercancel = up
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.ondblclick = (e) => {
-    if (pilot.item) return
+    if (pilot.item || guiding) return
     const id = view.hit(e.clientX, e.clientY)
     if (id && tool === 'grab') act('edit', id)
   }
@@ -500,7 +542,8 @@ function help() {
  <p>Press L to open Library. Click a design to place a copy or drag it to a spot on the table. The pencil opens the pattern for editing.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
- <p>Creatures wander, carry things and play. People try tools and aim throws at targets. Dogs chase thrown items. Select a creature to toggle AI. Follow mouse guides it toward the pointer or a tap. Press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
+ <p>With AI on, hold a small item beside a creature to get its attention. Drop it there and the creature may pick it up. People try tools and aim throws at targets. Dogs chase thrown items.</p>
+ <p>Choose <b>Follow mouse</b> to lead a creature, even with AI off. Click or tap an object to encourage it to interact. Click the table to redirect it or press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
  <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops an item, F swings, throws or fires, and Esc leaves. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
@@ -808,10 +851,16 @@ function frame() {
     const entry = view.entries.get(guiding)
     if (editor.open || dialog.open || !entry || entry.pilot || (entry.guide && entry.guide !== user))
       stopGuide()
-    else if (guidePoint && performance.now() - sentAt >= 45) {
-      send({ id: guiding, type: 'target', at: guidePoint })
-      guidePoint = null
-      sentAt = performance.now()
+    else {
+      if (guideCarry !== entry.carrying) {
+        guideCarry = entry.carrying
+        updateTips()
+      }
+      if (guidePoint && performance.now() - sentAt >= 45) {
+        send({ id: guiding, type: 'target', at: guidePoint })
+        guidePoint = null
+        sentAt = performance.now()
+      }
     }
   }
   if (!editor.open) view.draw(selected, hover, selectedPart)

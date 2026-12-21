@@ -143,7 +143,11 @@ Creatures wander and pause on their own. People sometimes pick things up, try a 
 
 Select a creature to toggle **AI on** or **AI off** for this table. To change its saved default, use **Advanced → Labels → Creature → AI** and save. A **static** description starts with AI off.
 
-Choose **Follow mouse** and point or tap on the table. This works with AI off. Choose **Stop following** or press Esc to resume the selected behaviour. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer toward a target directly, so guide them around a wall in stages.
+With **AI on**, bring a small, loose item right beside a free creature. It turns to watch the item while you hold it. Let go there and the creature is likely to take a break from wandering to try it.
+
+Choose **Follow mouse** and point or tap on the table. **Click or tap an object** to ask the creature to approach it and try it once. This works even with AI off. Try a sword with Paper pal or a ball with Patch. For a shot, click a ball and then click a hoop or goal before the person throws. Creatures stop beside large or pinned objects.
+
+Click the bare table to cancel the interaction and lead the creature somewhere else. Dragging an object still grabs it. Choose **Stop following** or press Esc to resume the selected behaviour. Inhabiting takes priority. Grabbing, pinning or ragdolling pauses movement. Creatures steer toward a target directly, so guide them around a wall in stages.
 
 A creature embedded in cardboard can recover automatically. Press **U** or click **Unstick** on a selected or inhabited creature to stand it in a nearby clear spot. If you can't click it, use **Settings → Unstick a creature** or press U with nothing selected. Release or unpin it first.
 

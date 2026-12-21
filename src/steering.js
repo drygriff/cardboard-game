@@ -49,12 +49,11 @@ export function steer(item, dt, thrown) {
   const p = item.bodies[c.root].translation()
   if (!c.grounded && !c.onObstacle) return
   c.steering = true
-  let goal = c.target,
+  let goal = c.destination ?? c.target,
     speed = 1,
     stop = 0.13
-  if (!c.guide) {
-    if (c.destination) goal = c.destination
-    else if (c.behaviour === 'chase' && thrown && thrown.serial !== c.finished) {
+  if (!c.destination && !c.guide) {
+    if (c.behaviour === 'chase' && thrown && thrown.serial !== c.finished) {
       goal = nearestSurface(thrown.item, p)
       stop = Math.max(0.26, c.radius + 0.12)
     } else {

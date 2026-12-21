@@ -2,7 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
-import { play, aiHand, cancelPlay, gripFor, useItem } from './play.js'
+import { play, aiHand, cancelPlay, encourage, gripFor, noticeDrop, useItem } from './play.js'
 import { clearContacts, unstick } from './recovery.js'
 import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
@@ -199,6 +199,7 @@ export class Table {
     if (tossed && !hand.carrier && !hand.item.creature) {
       const v = hand.body.linvel()
       if (Math.hypot(v.x, v.y, v.z) > 2.25) this.noteThrow(hand.item, hand.body)
+      else noticeDrop(this, hand.item, hand.body)
     }
   }
   noteThrow(item, body) {
@@ -214,6 +215,7 @@ export class Table {
   stopGuide(user) {
     for (const item of this.items.values())
       if (item.creature?.guide === user) {
+        if (item.creature.intent) cancelPlay(this, item)
         item.creature.guide = null
         item.creature.target = null
       }
@@ -335,7 +337,7 @@ export class Table {
       item.pilot = user
       return
     }
-    if (['behaviour', 'guide', 'target', 'unstick'].includes(m.type)) {
+    if (['behaviour', 'guide', 'target', 'interact', 'unstick'].includes(m.type)) {
       const c = item.creature
       check(c, 'Select a creature first.')
       check(!item.pilot || item.pilot === user, 'This creature is occupied.')
@@ -356,8 +358,11 @@ export class Table {
         this.stopGuide(user)
         cancelPlay(this, item)
         c.guide = user
+      } else if (c.guide === user && m.type === 'interact') {
+        encourage(this, item, this.items.get(m.object))
       } else if (c.guide === user) {
         check(coords(m.at, 2))
+        if (m.redirect === true && c.intent) cancelPlay(this, item)
         c.target = { x: clamp(m.at[0], -11.2, 11.2), z: clamp(m.at[1], -11.2, 11.2) }
       }
       return
