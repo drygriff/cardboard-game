@@ -1,27 +1,25 @@
 import { Matrix4 } from 'three'
 import { rig } from './assembly.js'
-import { compile, pack, unpack, clamp, sheet, rect, cut } from './pattern.js'
+import { compile, pack, unpack, clamp, sheet, cut, minPanelArea } from './pattern.js'
 import { tag, labels } from './motion.js'
-import { interpret, normalize } from './vocabulary.js'
+import { interpret } from './vocabulary.js'
+import { defaultPayload, markProjectile, setPayload } from './payload.js'
 import { graph, findPanel, pointLabel, toolPoints, targetPoint, suggestCreases } from './features.js'
 import { anatomy, animateBody } from './anatomy.js'
 import { atFullSize } from './examples.js'
 
-export function pellet() {
-  const d = sheet()
-  return {
+export { pellet } from './payload.js'
+
+export function assignLauncher(d, piece) {
+  const weapon = tag(d, 'launcher')
+  const m = compile(d)
+  const points = toolPoints(graph(m, m.pieces[piece].panels[0]), rig(d), 'gun')
+  const grip = tag(d, 'holdable')
+  const next = {
     ...d,
-    name: 'Paper pellet',
-    paper: cut(d.paper, rect(488, 368, 24, 24), 'keep'),
-    scale: 0.72,
-    labels: [{ word: 'projectile', piece: 0 }],
+    labels: d.labels.map((t) => (t === grip ? { ...t, ...points.holdable, generated: false } : t)),
   }
-}
-function payload(saved, spec) {
-  const choices = saved.filter((s) => !tag(s, 'launcher'))
-  const key = spec.payload?.replace(/s$/, '')
-  const named = key && choices.find((s) => normalize(s.name).replace(/s$/, '') === key)
-  return structuredClone(named ?? ((!key && choices.find((s) => tag(s, 'projectile'))) || pellet()))
+  return setPayload(next, weapon, points.launcher)
 }
 function upright(d) {
   // Rotate the entire assembly, including any user-positioned loose roots.
@@ -85,9 +83,22 @@ export function describe(d, text, saved = [], options = {}) {
     Object.fromEntries(
       Object.entries(previous?.profile === kind ? (previous.parts ?? {}) : {}).filter(([, p]) => p.manual),
     )
-  const g = graph(m, marks.torso && findPanel(m, marks.torso))
-  const rate = traits.includes('fast') ? 1.55 : traits.includes('slow') ? 0.6 : 1
+  const launch = words.includes('launcher')
   const creature = words.includes('creature')
+  let root = marks.torso && findPanel(m, marks.torso)
+  if (launch && !creature) {
+    // The first usable piece is the launcher, even when the bullet is larger.
+    const piece =
+      tag(next, 'launcher')?.piece ??
+      m.pieces.findIndex(
+        ({ panels }, i) =>
+          panels.some((p) => p.area >= minPanelArea) &&
+          !next.labels.some((t) => t.word === 'projectile' && t.piece === i),
+      )
+    root = m.pieces[piece]?.panels[0]
+  }
+  const g = graph(m, root)
+  const rate = traits.includes('fast') ? 1.55 : traits.includes('slow') ? 0.6 : 1
   let plan,
     skipped = false
   if (creature) {
@@ -152,6 +163,7 @@ export function describe(d, text, saved = [], options = {}) {
   if (words.includes('ball') || words.includes('throwable'))
     tools.holdable = pointLabel(g, model, { p: g.panels[0], v: g.center }, g.panels[0].normal)
   for (const word of words) {
+    if (launch && word === 'projectile') continue
     const existing = tag(next, word)
     const t = { word, piece: g.panels[0].piece, ...structuredClone(labels[word].defaults), generated: true }
     if (word === 'creature') {
@@ -166,12 +178,20 @@ export function describe(d, text, saved = [], options = {}) {
     if (tools[word]) Object.assign(t, tools[word])
     if ('match' in t) t.match = spec.match ?? ''
     if (word === 'launcher') {
-      t.ammo = options.ammo ?? payload(saved, spec)
+      Object.assign(
+        t,
+        options.ammo ? { ammo: options.ammo } : defaultPayload(next, t.piece, m, saved, spec.payload),
+      )
       t.cooldown = traits.includes('automatic') ? 0.2 : 0.6
       t.speed = clamp(9 * rate, 1, 25)
     }
     if (existing) {
       // A hand-edited label keeps its points and settings.
+      if (word === 'launcher' && !existing.ammo && existing.ammoPiece == null)
+        next.labels[next.labels.indexOf(existing)] = {
+          ...existing,
+          ...defaultPayload(next, existing.piece, m, saved, spec.payload),
+        }
       if (word === 'creature')
         next.labels[next.labels.indexOf(existing)] = {
           ...existing,
@@ -183,6 +203,7 @@ export function describe(d, text, saved = [], options = {}) {
     }
     next.labels.push(t)
   }
+  next = markProjectile(next, tag(next, 'launcher')?.ammoPiece)
   next.description = { text: spec.text, kind, traits, unknown: spec.unknown, loose: g.loose, skipped }
   compile(next)
   return next

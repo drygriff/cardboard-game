@@ -2,6 +2,7 @@ import { page, browser, url, errors, count, make, draw } from './util.js'
 import assert from 'node:assert/strict'
 import { describe, examplesForDescription } from '../src/describe.js'
 import { tag } from '../src/motion.js'
+import { launcherSheet } from './launcher.js'
 try {
   const host = await page()
   await host.click('#multi')
@@ -81,6 +82,25 @@ try {
   await guest.waitForSelector('#selection', { state: 'hidden' })
   await count(host, 0)
   console.log('Guest library drop synced to all players without opening the editor')
+  const gun = describe(launcherSheet(), 'gun')
+  await guest.evaluate((d) => localStorage.setItem('cardboard.designs', JSON.stringify([d])), gun)
+  await guest.waitForTimeout(450)
+  await guest.click('#browse')
+  await guest.click('[aria-label="Place Two pieces"]')
+  await guest.waitForSelector('#shoot:visible')
+  await guest.click('#closeShelf')
+  await guest.click('#shoot')
+  await guest.keyboard.press('e')
+  await guest.click('.steps [data-cmd=describe]')
+  assert.equal(await guest.innerText('#answerResult [data-ammo] strong'), 'Piece 2')
+  await guest.click('[data-cmd=exit]')
+  await count(host, 2)
+  await count(late, 2)
+  await host.click('#settings')
+  await host.click('#empty')
+  await host.click('#confirm')
+  await guest.waitForSelector('#selection', { state: 'hidden' })
+  console.log('Guest fired a linked projectile and reopened the complete pattern')
   await guest.click('#create')
   await draw(guest, 'rect', [
     [200, 195],

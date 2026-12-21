@@ -2,6 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
+import { tableDesign } from './payload.js'
 import {
   play,
   aiHand,
@@ -17,6 +18,7 @@ import { clearContacts, unstick } from './recovery.js'
 import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
   followGrip,
+  direction,
   groundCreature,
   groundIK,
   moveCreature,
@@ -73,6 +75,9 @@ export class Table {
   }
   add(d, x, z, yaw = 0, rest = false, replaces) {
     check(this.items.has(replaces) || this.items.size < limit, 'The table is full. Delete an object first.')
+    const original = d
+    d = tableDesign(original)
+    const source = original === d ? undefined : original
     const model = rig(d)
     d = withIdle(d)
     const { size, groups, joints } = model
@@ -172,7 +177,7 @@ export class Table {
     if (rest) for (const body of bodies) body.sleep()
     if (replaces) this.remove(replaces)
     const id = ++this.serial
-    const item = { id, d, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
+    const item = { id, d, source, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
     setupCreature(item, yaw)
     if (item.creature) {
       item.creature.members = new Set([...item.creature.chain.keys()].map((i) => bodies[i].handle))
@@ -277,22 +282,43 @@ export class Table {
   }
   launch(item) {
     const t = tag(item.d, 'launcher')
-    check(t?.ammo, 'Choose a saved payload for the Launcher.')
+    check(t?.ammo, 'Choose a payload for the Launcher.')
     if (item.cooldown > 0) return
     const { point, rotation } = pointOn(item, t)
     check(
-      Math.abs(point.x) < 11.8 && Math.abs(point.z) < 11.8 && point.y >= 0 && point.y < 24,
+      Math.abs(point.x) < 11.8 && Math.abs(point.z) < 11.8 && point.y >= -0.15 && point.y < 24,
       'Aim the muzzle inside the play area.',
     )
     const id = this.add(t.ammo, point.x, point.z)
     const shot = this.items.get(id)
     const velocity = new Vector3(0, 0, -t.speed).applyQuaternion(rotation)
+    // A bullet drawn alongside the barrel already faces the right way.
+    // Rotate the pair together when the player turns or carries the gun.
+    const linked = item.source && item.source.paper.length > item.d.paper.length
+    if (linked) rotation.multiply(direction(t).invert())
+    const inverse = rotation.clone().invert()
+    const halfExtent = (axis) => {
+      const { x, y, z } = axis.clone().applyQuaternion(inverse)
+      return shot.size.dot(new Vector3(Math.abs(x), Math.abs(y), Math.abs(z))) / 2
+    }
+    if (linked || shot.size.length() > 1) {
+      const forward = velocity.clone().normalize()
+      point.addScaledVector(forward, Math.max(0, halfExtent(forward) - 0.12))
+    }
+    // The muzzle extends past the tip, sometimes just under the mat as the gun tips over.
+    point.y = Math.max(point.y, halfExtent(new Vector3(0, 1, 0)) + 0.006)
     shot.bodies.forEach((b, i) => {
       const g = shot.model.groups[i]
       b.setTranslation(g.position.clone().applyQuaternion(rotation).add(point), true)
       b.setRotation(rotation.clone().multiply(g.rotation), true)
       b.setLinvel(velocity, true)
     })
+    if (shot.creature) {
+      // Let the payload fly before its walking controller takes over.
+      const facing = new Vector3(0, 0, -1).applyQuaternion(rotation)
+      shot.creature.yaw += Math.atan2(-facing.x, -facing.z)
+      this.noteThrow(shot, shot.bodies[shot.creature.root])
+    }
     item.cooldown = t.cooldown
   }
   act(user, m) {
@@ -342,7 +368,7 @@ export class Table {
     const body = item.bodies[index]
     if (m.type === 'copy') {
       const p = body.translation()
-      return this.add(item.d, p.x + (p.x > 5 ? -1 : 1) * item.size.x, p.z + 0.4)
+      return this.add(item.source ?? item.d, p.x + (p.x > 5 ? -1 : 1) * item.size.x, p.z + 0.4)
     }
     if (m.type === 'inhabit') {
       check(item.creature, 'Add a Creature label first.')
@@ -440,7 +466,7 @@ export class Table {
     if (m.type === 'delete') {
       const history = this.deleted.get(user) || []
       history.push({
-        d: item.d,
+        d: item.source ?? item.d,
         poses: item.bodies.map(pose),
         running: item.running,
         motion: {

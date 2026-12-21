@@ -157,7 +157,13 @@ export function remapPieces(d, paper, model, origins, sources = origins.map((i) 
             return index < 0 ? [] : [[k, { ...m, piece: index }]]
           }),
         )
-      return piece < 0 ? [] : [{ ...t, piece, parts }]
+      if (piece < 0) return []
+      const label = { ...t, piece, parts }
+      if (t.ammoPiece != null) {
+        const ammo = sources.findIndex((old) => old.includes(t.ammoPiece))
+        label.ammoPiece = ammo < 0 || ammo === piece ? undefined : ammo
+      }
+      return [label]
     })
   next.folds = d.folds.map((f) => (f.pieces ? { ...f, pieces: remap(f.pieces) } : f))
   if (!d.layout) return next

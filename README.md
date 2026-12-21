@@ -19,6 +19,7 @@ In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. 
 | slow dog | Looks for a head, tail and legs. Supports a flat side view or a folded four-legged shape. |
 | beetle | Uses the general creature behaviour. More specific names can share a parent category. |
 | handheld cannon | Combines a grip and launcher. Pick up with G and fire with F, or select it on the table and press X. |
+| gun, gun and bullet, launcher and projectile | With two separate cutouts, Piece 1 gets a grip and muzzle. Piece 2 becomes the projectile. |
 | gun that shoots beans | Uses a saved design named Bean as a projectile. The payload is a copy. |
 | tiny projectile | Makes a small payload you can save for another design. |
 | sword | Adds a grip and Swing. Other names like axe, bat or hammer share the action. |
@@ -27,7 +28,11 @@ In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. 
 | basketball hoop | Looks for an opening to aim at. Use **Adjust parts → Aim point** to move it. |
 | moving fan | Powers usable creases and creates a repeating Idle clip. |
 
-The vocabulary runs locally. Words like **quick**, **slow**, **springy**, **tiny**, **huge** and **rigid** change applicable settings. Extra words can stay in the name. A launcher uses a matching named save, otherwise an unspecified payload uses the latest saved Projectile. A paper pellet is available as a fallback. Change **Payload** to use a different save.
+The vocabulary runs locally. Words like **quick**, **slow**, **springy**, **tiny**, **huge** and **rigid** change applicable settings. Extra words can stay in the name.
+
+To make a gun, cut out the gun and its bullet separately and type **gun** in Describe. The launcher uses a piece marked **Projectile** or the first other usable piece. Glued pieces stay together. With no separate piece, it fires a **Paper pellet**. Naming a saved design in the answer, such as **gun that shoots beans**, takes priority.
+
+Change **Launcher** to switch the gun piece. In **Adjust parts**, choose **Projectile** and click the bullet on the model, or use **Grip** and **Muzzle** to move those points. The **Payload** picker in Describe and Labels lets you search **This build**, **My designs** and **Built-in**. The selected piece stays editable in Cut and appears on the table only when fired. Reopen the launcher to edit both pieces.
 
 **Drawn creases take priority.** A flat, uncreased character stays rigid. If a person or dog outline has distinct limbs, dashed lines show optional creases. Click **Add creases** to accept them, or keep your shape as it is. Undo reverses the whole change. For loose cutouts, use **Fold → Arrange & glue** to connect limbs to the body.
 
@@ -123,13 +128,13 @@ Open **Advanced → Labels**. Choose a quick button or type a word and press Ent
 | Ball | basketball, soccer ball, orb | Can be thrown. Rounded 3D balls can roll and bounce. |
 | Throwable | frisbee, rock, tossable | Throws the object with its existing shape. |
 | Target | goal, hoop, net | Sets an aim point and direction for throws. |
-| Launcher | gun, shooter, cannon | Fires an embedded copy of a saved design. Set muzzle, speed and delay between shots. |
-| Projectile | ammo, bullet, missile | Marks a design as ammunition. Any saved design without a launcher can be used as a payload. |
+| Launcher | gun, shooter, cannon | Fires a piece, paper pellet or design. Set muzzle, speed and delay between shots. |
+| Projectile | ammo, bullet, missile | Marks the preferred ammunition in a build. Saved designs can also serve as payloads without this label. |
 
 Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the starting pose. The coloured arrow shows the point and direction. XYZ offsets use table units from the attached body. Y points up and zero yaw faces negative Z. The point follows its panel as it moves.
 
 - **Creature** works with a single rigid piece and no animations. Glue parts or connect them with hinges so they move together. Pick a torso face for a stable camera. Standing and walking follow changes in leg length to keep the lowest point on the mat. Powered joints hold the chosen pose while standing, including with **Walking ground IK** off. New automatic idle clips leave hips, knees and ankles at their Fold angles. Optional **Walking ground IK** adjusts powered joints near the floor. It does not plan steps over obstacles. Ragdoll releases the motors and upright control. Other players can still grab you.
-- **Launcher** uses a snapshot of the selected save. Start with a small cutout, save it, then select it under **Payload** on a different design. Place the muzzle just outside the body to avoid colliding with the launcher. Each shot becomes a regular object and counts toward the table limit. Add Holdable to use the launcher while inhabiting a creature.
+- **Launcher** keeps a copy of a saved or built-in payload. Designs containing launchers are excluded. Place the muzzle just outside the body to avoid colliding with the launcher. Each shot becomes a regular object and counts toward the table limit. Add Holdable to use the launcher while inhabiting a creature.
 
 ## Play with objects
 

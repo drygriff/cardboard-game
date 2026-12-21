@@ -4,7 +4,7 @@ const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const key = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (i) => letters[i % 32]).join('')
 export const valid = (s) =>
   typeof s === 'string' && s.length === 6 && s.split('').every((c) => letters.includes(c))
-const prefix = 'boardslop-v8-'
+const prefix = 'boardslop-v9-'
 export class Room {
   constructor(joinCode, profile, hooks) {
     this.closed = false
@@ -145,9 +145,9 @@ export class Room {
       const added = [],
         current = new Set()
       if (c.rev !== table.revision) {
-        for (const { id, d } of table.items.values()) {
+        for (const { id, d, source } of table.items.values()) {
           current.add(id)
-          if (!c.known?.has(id)) added.push({ id, d })
+          if (!c.known?.has(id)) added.push({ id, d: source ?? d })
         }
         c.known = current
         c.rev = table.revision

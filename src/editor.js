@@ -275,7 +275,7 @@ export class Editor {
     $('#foldDetails').setAttribute('aria-pressed', false)
     this.id = item?.id
     this.file = (!item && this.draft && this.draftFile) || {}
-    this.d = withIdle(structuredClone(item?.d || this.draft || sheet()))
+    this.d = withIdle(structuredClone(item?.source || item?.d || this.draft || sheet()))
     this.strip.reset()
     this.colours.open(this.d)
     this.history = []
@@ -311,6 +311,7 @@ export class Editor {
     stage.hidden = true
     $('#hud').hidden = false
     this.library.close()
+    $('#payloadPicker')?.close()
     $('#detectionReport').close()
     this.preview.gesture = null
     this.preview.clear()

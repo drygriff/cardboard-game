@@ -3,9 +3,11 @@ import { $, icon, toast } from './icons.js'
 import { escapeText as esc } from './controls.js'
 import { tag, sample, defaultBehaviour } from './motion.js'
 import { compile, poseFrame } from './pattern.js'
-import { rig } from './assembly.js'
+import { interior, rig } from './assembly.js'
 import { partFor, direction } from './creatures.js'
-import { describe } from './describe.js'
+import { assignLauncher, describe } from './describe.js'
+import { payloadButton, choosePayload } from './payload-ui.js'
+import { loads, setPayload } from './payload.js'
 import { predictions, detectionReport, summary } from './detection.js'
 import { download } from './files.js'
 import { partNames, roleNames } from './anatomy.js'
@@ -219,10 +221,6 @@ export class Description {
                   : nJoints
                     ? nJoints + ' powered joints'
                     : 'Ordinary cardboard'
-    const options = this.e
-      .saved()
-      .map((a, i) => (tag(a, 'launcher') ? '' : `<option value="${i}">${esc(a.name)}</option>`))
-      .join('')
     result.innerHTML = `
       ${
         this.suggestion
@@ -239,9 +237,10 @@ export class Description {
       <button id="testMotion">${icon('play')} Preview</button></div>`
           : ''
       }
-      ${weapon ? `<label>Payload<select id="ammoChoice" class="propsSelect"><option value="">${esc(weapon.ammo?.name ?? 'Choose a save')}</option>${options}</select></label>` : ''}
+      ${weapon && d.paper.length > 1 ? `<label>Launcher<select class="propsSelect" id="launcherPiece">${d.paper.map((_, i) => `<option value="${i}" ${weapon.piece === i ? 'selected' : ''}>Piece ${i + 1}</option>`).join('')}</select></label>` : ''}
+      ${weapon ? payloadButton(this.e, weapon) : ''}
       ${s.unknown.length ? `<p>Kept in the name only · ${esc(s.unknown.join(', '))}</p>` : ''}
-      ${d.paper.length > this.e.model.links.length + 1 ? '<p>Loose pieces move separately. Use Arrange & glue in Fold to attach them.</p>' : ''}
+      ${weapon?.ammoPiece != null ? '<p>Each shot makes a copy of the payload. Edit both pieces in Cut.</p>' : d.paper.length > this.e.model.links.length + 1 ? '<p>Loose pieces move separately. Use Arrange & glue in Fold to attach them.</p>' : ''}
       ${s.skipped ? '<p>Some creases are locked or exceed the hinge limit. Check them in Fold.</p>' : ''}
       ${t && !nJoints && !this.suggestion && !s.traits.includes('still') ? '<p>Keep it rigid or draw creases where the limbs should bend. Use Adjust parts to assign joints.</p><button class="plain" data-cmd="another">Draw creases</button>' : ''}
       ${
@@ -257,7 +256,8 @@ export class Description {
       }
       ${Object.entries(tools)
         .map(([k, v]) => (tag(d, k) ? line(k, v) : ''))
-        .join('')}</div>
+        .join('')}
+      ${weapon && loads(d, weapon.piece, this.e.model).length ? line('projectile', 'Projectile') : ''}</div>
       ${
         t && d.folds.length
           ? `<h3>Joint roles</h3><p>Choose a role, then click one or more numbered creases. Fixed excludes a crease from automatic movement.</p>
@@ -288,14 +288,14 @@ export class Description {
         } else this.play()
       }
     }
-    if ($('#ammoChoice'))
-      $('#ammoChoice').onchange = (ev) => {
-        if (ev.target.value === '') return
-        const ammo = this.e.saved()[+ev.target.value]
-        this.e.commit({
-          ...d,
-          labels: d.labels.map((t) => (t === weapon ? { ...t, ammo, generated: false } : t)),
-        })
+    if (weapon) result.querySelector('[data-ammo]').onclick = () => choosePayload(this.e, weapon)
+    if ($('#launcherPiece'))
+      $('#launcherPiece').onchange = (ev) => {
+        try {
+          this.e.commit(assignLauncher(d, +ev.target.value))
+        } catch (error) {
+          toast(error.message)
+        }
       }
     if ($('#partsToggle')) {
       $('#partsToggle').onclick = () => this.toggleParts(!this.tuning)
@@ -349,17 +349,24 @@ export class Description {
   pick({ panel, point }) {
     const { d, model } = this.e,
       key = this.picking
+    if (key === 'projectile') {
+      const weapon = tag(d, 'launcher')
+      if (!loads(d, weapon.piece, model).some((ids) => ids.has(panel.piece)))
+        return toast('Choose a separate piece for the projectile.')
+      return this.e.commit(setPayload(d, weapon, { ammo: null, ammoPiece: panel.piece }))
+    }
     const mark = { ...anchorAt(model, panel, point), manual: true }
     if (!tools[key]) {
       const t = tag(d, 'creature')
       this.apply({ parts: { ...t.parts, [key]: mark }, ammo: tag(d, 'launcher')?.ammo }, false)
       return
     }
-    const r = rig(d),
-      label = tag(d, key)
+    const sheet = key === 'launcher' && panel.piece !== tag(d, key).piece ? assignLauncher(d, panel.piece) : d
+    const r = rig(sheet),
+      label = tag(sheet, key)
     const dir = new Vector3(0, 0, -1).applyQuaternion(direction(label))
     if (key === 'launcher') {
-      const grip = tag(d, 'holdable')
+      const grip = tag(sheet, 'holdable')
       const origin = grip
         ? new Vector3(...grip.point).add(r.groups[partFor(r, grip)].position)
         : r.groups[partFor(r, label)].position
@@ -368,8 +375,8 @@ export class Description {
     }
     const loc = pointLabel({ m: model }, r, { p: panel, v: point }, dir, key === 'launcher' ? 0.14 : 0)
     this.e.commit({
-      ...d,
-      labels: d.labels.map((t) => {
+      ...sheet,
+      labels: sheet.labels.map((t) => {
         if (t === label) return { ...t, ...loc, generated: false }
         if (key === 'launcher' && t.word === 'holdable' && t.generated)
           return { ...t, yaw: loc.yaw, pitch: loc.pitch }
@@ -451,13 +458,21 @@ export class Description {
           html += `<g data-pin="${i}" transform="translate(${x} ${y})"><circle r="12" fill="${on ? '#84f5d7' : '#ffbf56'}"/><text y="4">${i + 1}</text></g>`
       }
     }
-    if (this.tuning)
+    if (this.tuning) {
+      const projectile = tag(d, 'launcher')?.ammoPiece
+      const panel = model.pieces[projectile]?.panels[0]
+      if (panel) {
+        const point = worldPoint(model, { piece: projectile, anchor: interior(panel) })
+        const [x, y] = project(point)
+        html += `<text class="caption" x="${x}" y="${y - 20}">Projectile · Piece ${projectile + 1}</text>`
+      }
       for (const [name, mark] of Object.entries(tag(d, 'creature')?.parts ?? {})) {
         const p = worldPoint(model, mark)
         if (!p) continue
         const [x, y] = project(p)
         html += `<g transform="translate(${x} ${y})"><circle r="5" fill="#a6ffe3"/><text class="caption" y="-11">${esc(name)}</text></g>`
       }
+    }
     svg.innerHTML = html
   }
 }

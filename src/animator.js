@@ -8,6 +8,8 @@ import { atTime, fraction, timesOf, insertKey, deleteKeys } from './keyframes.js
 import { Timeline } from './timeline.js'
 import { escapeText as esc } from './controls.js'
 import { $, icon, toast } from './icons.js'
+import { payloadButton, choosePayload } from './payload-ui.js'
+import { defaultPayload, markProjectile, setPayload } from './payload.js'
 
 const triggers = ['Default', 'Manual', 'Idle', 'Walking', 'Jumping', 'Falling', 'Swing']
 const selected = (on) => (on ? ' selected' : '')
@@ -310,7 +312,6 @@ export class Animator {
   }
   labelHTML(t, i) {
     const field = (k, label, min, max, step) => numeric(k, label, t[k], min, max, step)
-    const saved = this.e.saved()
     return `<details class="labelCard" data-tag="${i}" ${this.open === i ? 'open' : ''}>
       <summary>${t.word} · Piece ${t.piece + 1}</summary>
       <div><label>Attach to<select class="propsSelect" data-piece>${this.e.d.paper.map((_, j) => option(j, 'Piece ' + (j + 1), j === t.piece)).join('')}</select></label>
@@ -323,8 +324,7 @@ export class Animator {
       }
       ${
         t.word === 'launcher'
-          ? `<label>Payload<select class="propsSelect" data-ammo><option value="">${t.ammo ? esc(t.ammo.name) + ' · embedded' : 'Choose a save'}</option>
-        ${saved.map((d, i) => (!tag(d, 'launcher') ? option(i, d.name, false) : '')).join('')}</select></label>
+          ? `${payloadButton(this.e, t)}
         <div class="between">${field('speed', 'Speed', 1, 25, 0.1)}${field('cooldown', 'Delay', 0.2, 10, 0.1)}</div>`
           : ''
       }
@@ -345,15 +345,21 @@ export class Animator {
       const word = wordFor($('#word').value)
       if (!word) return toast('Choose a label from the list.')
       const defaults = structuredClone(labels[word].defaults)
+      if (word === 'launcher') Object.assign(defaults, defaultPayload(e.d, e.model.panels[0].piece, e.model))
       const recipe = interpret($('#word').value)
       if ('match' in defaults) defaults.match = recipe.match ?? ''
       if (word === 'creature' && ['dog', 'person'].includes(recipe.kind)) defaults.profile = recipe.kind
       const list = e.d.labels ?? []
       this.open = list.length
-      e.commit({
-        ...e.d,
-        labels: [...list, { word, piece: e.model.panels[0].piece, ...defaults }],
-      })
+      e.commit(
+        markProjectile(
+          {
+            ...e.d,
+            labels: [...list, { word, piece: e.model.panels[0].piece, ...defaults }],
+          },
+          defaults.ammoPiece,
+        ),
+      )
     }
     $('#word').onkeydown = (ev) => {
       if (ev.key === 'Enter') {
@@ -366,6 +372,8 @@ export class Animator {
       const get = (sel) => card.querySelector(sel)
       const update = (change) => {
         this.open = i
+        const label = e.d.labels[i]
+        if (label.word === 'launcher' && change.piece != null) return e.commit(setPayload(e.d, label, change))
         e.commit({
           ...e.d,
           labels: e.d.labels.map((t, j) => (i === j ? { ...t, generated: undefined, ...change } : t)),
@@ -387,8 +395,9 @@ export class Animator {
         get('[data-match]').onchange = (ev) => update({ match: ev.target.value.trim().toLowerCase() })
       if (get('[data-ik]')) get('[data-ik]').onchange = (ev) => update({ ik: ev.target.checked })
       if (get('[data-ammo]'))
-        get('[data-ammo]').onchange = (ev) => {
-          if (ev.target.value !== '') update({ ammo: e.saved()[+ev.target.value] })
+        get('[data-ammo]').onclick = () => {
+          this.open = i
+          choosePayload(e, e.d.labels[i])
         }
       if (get('[data-point]'))
         get('[data-point]').onclick = () => {

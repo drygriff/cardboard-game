@@ -113,6 +113,7 @@ export function interpret(text) {
     else unknown.push(word)
   }
   if (payload) add('launcher')
+  if (words.has('launcher') && words.has('projectile')) add('holdable')
   const kind =
     [
       'person',

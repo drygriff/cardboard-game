@@ -233,6 +233,7 @@ export function combine(d, saved, gridKind = null) {
             ]),
           ),
         piece: t.piece + n,
+        ...(t.ammoPiece != null && { ammoPiece: t.ammoPiece + n }),
         anchor: t.anchor ? move(t.anchor) : undefined,
       })),
     ],

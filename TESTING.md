@@ -40,6 +40,7 @@ Use a writable location and keep the checkout for the duration of the task. Afte
 | Fold preview, glue, powered joints | `assembly.js`, `folding.js`, `preview.js`, `joints.js`, `controls.js` | `assembly.test.js`, `controls.test.js` | `workshop.js`, `interactions.js` |
 | Clips, interpolation, limits and keying | `animator.js`, `timeline.js`, `keyframes.js`, `motion.js` | `keyframes.test.js`, `boardslop.test.js` | `timeline.js` |
 | Words, anatomy, crease proposals | `vocabulary.js`, `describe.js`, `describe-ui.js`, `features.js`, `anatomy.js`, `silhouette.js` | `description.test.js`, `silhouette.test.js` | `describe.js` |
+| Launcher detection, payloads and firing | `payload.js`, `payload-ui.js`, `pieces.js`, `describe.js`, `world.js` | `payload.test.js`, `description.test.js` | `payload.js`, `boardslop.js`, `room.js` |
 | Library, templates, reports and direct placement | `catalog.js`, `library.js`, `shelf.js`, `thumbnail.js`, `files.js`, `detection.js` | `catalog.test.js` | `library.js`, `shelf.js` |
 | Built-in objects and scale | `examples.js`, `playthings.js`, `catalog.js` | `catalog.test.js`, `pattern.test.js` | `shelf.js`, `play.js` |
 | Locomotion, guidance, contact recovery | `creatures.js`, `steering.js`, `recovery.js` | `steering.test.js`, `description.test.js` | `cut-and-guide.js` |

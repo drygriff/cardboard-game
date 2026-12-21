@@ -5,6 +5,7 @@ import { Matrix4, Vector3, Box3, Quaternion } from 'three'
 
 // Sheet coordinates run right and down. A positive fold lifts a flap toward the viewer.
 export const maxFolds = 64
+export const minPanelArea = 80
 export const W = 1000,
   H = 760
 const minScale = 0.3,
@@ -398,7 +399,7 @@ export function compile(d) {
     })
     .filter((p) => p.area > 0.05)
     .sort((a, b) => b.area - a.area)
-  check(panels.length && panels[0].area >= 80, 'Keep a larger piece of cardboard.')
+  check(panels.length && panels[0].area >= minPanelArea, 'Keep a larger piece of cardboard.')
   check(panels.reduce((s, p) => s + p.parts.length, 0) <= 240, 'Too many small cuts. Simplify this shape.')
   for (const [piece, layout] of (d.layout ?? []).entries()) {
     if (!layout?.base) continue

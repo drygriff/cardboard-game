@@ -126,6 +126,10 @@ export function validateMotion(d, check, validateAmmo) {
       )
     if (t.word === 'launcher') {
       check(
+        t.ammoPiece == null || (index(t.ammoPiece) && t.ammoPiece !== t.piece && t.ammo == null),
+        'Check the launcher payload.',
+      )
+      check(
         small(t.speed, 25) && t.speed >= 1 && small(t.cooldown, 10) && t.cooldown >= 0.2,
         'Check launcher settings.',
       )

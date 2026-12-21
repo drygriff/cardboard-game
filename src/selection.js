@@ -1,12 +1,12 @@
 import clip from 'polygon-clipping'
 import { Matrix4 } from 'three'
 import { inside, pack, unpack, rect, round } from './pattern.js'
-import { remapPieces } from './assembly.js'
-import { filterFolds } from './motion.js'
+import { extractPieces, idsOf, owners, scopedInk } from './pieces.js'
 import { combine } from './shapes.js'
 import { gridOffset } from './grid.js'
 import { $, toast } from './icons.js'
 
+export { extractPieces }
 export const selectionUI = `<div id="cutSelection" hidden>
 <b id="selectionCount"></b>
 <div class="choices"><button class="plain" data-piece-action="all">Select all</button><button class="plain" data-piece-action="none">Deselect</button></div>
@@ -14,36 +14,6 @@ export const selectionUI = `<div id="cutSelection" hidden>
 <div class="choices"><button class="plain" data-piece-action="duplicate">Duplicate</button><button class="plain" data-piece-action="delete">Delete</button></div>
 </div>`
 
-const idsOf = (d) => d.paper.map((_, i) => i)
-function box(points, margin = 0) {
-  return [0, 1].map((axis) => {
-    const values = points.map((p) => p[axis])
-    return [Math.min(...values) - margin, Math.max(...values) + margin]
-  })
-}
-// A single marker stroke can cross several islands. Keep its original
-// centreline and clip it to the islands that travel together.
-function scopedInk(d) {
-  const boxes = d.paper.map((poly) => box(poly[0]))
-  return d.ink.map((s) => {
-    const bounds = box(s.p, s.w / 2)
-    const pieces = (s.pieces ?? idsOf(d)).filter((i) =>
-      boxes[i].every(([lo, hi], j) => hi >= bounds[j][0] && lo <= bounds[j][1]),
-    )
-    return { ...s, pieces }
-  })
-}
-const owners = (group) => [...new Set(group.map((h) => h.p.piece))]
-export function extractPieces(d, model, ids) {
-  const keep = idsOf(d).filter((i) => ids.has(i))
-  if (!keep.length) throw Error('Keep one piece of cardboard.')
-  const paper = keep.map((i) => d.paper[i])
-  const next = remapPieces({ ...d, ink: scopedInk(d) }, paper, model, keep)
-  if (d.base && !paper.some((p) => inside(p, d.base))) delete next.base
-  const result = filterFolds(next, (_, i) => owners(model.hinges[i]).some((j) => ids.has(j)))
-  if (result.clips) result.clips = result.clips.filter((c) => c.frames.some((f) => f.some((v) => v != null)))
-  return result
-}
 export function movePieces(d, model, ids, [dx, dy]) {
   const shift = ([x, y]) => [x + dx, y + dy]
   const at = (i, p) => (ids.has(i) && p ? shift(p) : p)

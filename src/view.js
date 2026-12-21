@@ -5,6 +5,7 @@ import { workshop } from './bench.js'
 import { clamp } from './pattern.js'
 import { rig } from './assembly.js'
 import { GuideMarker } from './guide-marker.js'
+import { tableDesign } from './payload.js'
 
 // Stamp the visible silhouette in the stencil, then draw offset copies in
 // one instanced draw. This keeps a constant-width rim even on flat cutouts.
@@ -134,9 +135,12 @@ export class View {
   }
   catalog(list) {
     const keep = new Set()
-    for (const { id, d, model } of list) {
+    for (const entry of list) {
+      const { id, model } = entry
       keep.add(id)
       if (this.entries.has(id)) continue
+      const d = model ? entry.d : tableDesign(entry.d)
+      const source = entry.source ?? (d !== entry.d ? entry.d : undefined)
       const m = model || rig(d)
       let paper
       const parts = m.groups.map((g, part) => {
@@ -148,7 +152,7 @@ export class View {
         this.scene.add(mesh, spot)
         return { mesh, spot, size: g.size }
       })
-      this.entries.set(id, { id, d, model: m, parts, powered: m.joints.some((j) => j.hinge.powered) })
+      this.entries.set(id, { id, d, source, model: m, parts, powered: m.joints.some((j) => j.hinge.powered) })
     }
     for (const [id, e] of this.entries)
       if (!keep.has(id)) {
