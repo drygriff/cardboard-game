@@ -4,7 +4,7 @@
 
 A 3D cardboard sandbox for one to four players. It opens on a solo worktable. All six starter pieces use editable patterns. Try pinning the cottage wall with **2**, then hit **1** and drag its green door. Double-click the cottage to see the hinge on Fold 6.
 
-**Try a creature** with **Library → Skitter → Inhabit**. Use WASD to move, drag to look, and press Space to jump. V switches cameras and R toggles ragdoll. Press Esc to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
+**Try a creature** with **Library → Skitter → Inhabit**. Use WASD to move and Space to jump. Drag to look in third person, or press **V** for first person and move the mouse without holding a button. **Tab** frees the cursor. Click the scene to resume looking. Press **I** to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
 
 ## Cut → Fold → Describe
 
@@ -131,6 +131,8 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 
 ## Play with objects
 
+While inhabiting, look for the **gold outline** and the object name above the controls. **G** picks up the item closest to your creature’s grip. Mint outlines mark other items within reach. While carrying a ball or throwable, the outlines switch to targets ahead. The gold target is where **F** aims. Turn or move to change the choice.
+
 Place **Basketball hoop**, **Basketball** and **Paper pal** from the library a few steps apart. Leave AI on to watch it play, or **Inhabit** and press **G** near the ball. Face the hoop and press **F** to shoot. With no target ahead, you throw straight forward. Shots use physics and can miss. Try the Soccer goal instead, or mix in your own **Throwable**.
 
 In **Advanced → Labels**, give a Ball or Throwable and a Target the same **Preferred match** word. People favour that pair but can still aim at other targets. Leave the field blank for no preference.
@@ -181,8 +183,10 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Add Shift while rotating | Roll around the camera axis with horizontal movement |
 | U | Unstick a selected or inhabited creature, or choose from a list |
 | I | Inhabit the selected creature or leave it |
-| WASD, drag, Space | Move, look and jump while inhabiting |
-| V, R, Esc | Switch first/third person, toggle ragdoll, leave creature |
+| WASD, Space | Move and jump while inhabiting |
+| V | Switch between third person (drag to look, scroll to zoom) and first person (move the mouse to look). Drag to look in either view on touchscreens |
+| Tab in first person | Free the cursor for the buttons, or resume mouse look |
+| R, Esc | Toggle ragdoll, leave creature. The browser may use the first Esc to free the cursor |
 | G while inhabiting | Pick up a nearby item or drop it |
 | F while inhabiting | Swing, shoot, or throw toward a target ahead |
 | X on the table | Fire the selected launcher |

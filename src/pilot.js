@@ -12,6 +12,18 @@ export class Pilot {
     this.view = view
     this.send = send
     this.keys = new Set()
+    this.touch = matchMedia('(pointer: coarse)')
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === view.canvas) {
+        // The request can finish after a camera change or dismount.
+        if (!this.mouseLook) document.exitPointerLock()
+      } else if (this.mouseLook) {
+        this.clear()
+      }
+    })
+    document.addEventListener('mousemove', (e) => {
+      if (this.mouseLook && document.pointerLockElement === view.canvas) this.turn(e.movementX, e.movementY)
+    })
     for (const button of document.querySelectorAll('[data-walk]')) {
       button.onpointerdown = (event) => {
         button.setPointerCapture(event.pointerId)
@@ -22,27 +34,30 @@ export class Pilot {
         this.drive()
       }
     }
-    for (const [id, key] of Object.entries({
-      cameraMode: 'v',
-      limp: 'r',
-      rescue: 'u',
-      jump: ' ',
-      dismount: 'escape',
-      pickup: 'g',
-      fire: 'f',
-    }))
-      $('#' + id).onclick = () => this.key(key)
+    for (const button of document.querySelectorAll('#pilot [data-key]')) {
+      const key = button.dataset.key
+      button.setAttribute('aria-keyshortcuts', key)
+      button.onclick = (e) => this.key(key === 'Space' ? ' ' : key.toLowerCase(), e.pointerType)
+    }
   }
-  key(key) {
+  key(key, pointerType) {
     if (!this.item) return
     const { id, carrying } = this.item
-    if (key === 'escape' || key === 'i') this.send({ type: 'exit' })
-    if (key === 'v') this.first = !this.first
-    if (key === 'u') this.send({ id, type: 'unstick' })
+    if (key === 'escape' || key === 'i') {
+      this.setMouseLook(false)
+      this.send({ type: 'exit' })
+    }
+    if (key === 'v') {
+      this.first = !this.first
+      this.setMouseLook(this.first && pointerType !== 'touch' && !this.touch.matches)
+    }
+    if (key === 'tab' && this.first) this.setMouseLook(!this.mouseLook)
+    if (key === 'u' && !this.item.held) this.send({ id, type: 'unstick' })
     if (key === 'r') this.send({ id, type: 'ragdoll' })
-    if (key === ' ') this.drive(true)
-    if (key === 'g') this.send({ id, type: 'pickup' })
-    if (key === 'f') this.send({ id, type: carrying ? 'use' : 'fire' })
+    if (key === ' ' && !$('#jump').disabled) this.drive(true)
+    if (key === 'g' && (carrying || (!this.item.held && !this.item.ragdoll)))
+      this.send({ id, type: 'pickup' })
+    if (key === 'f' && !$('#fire').hidden) this.send({ id, type: carrying ? 'use' : 'fire' })
     if (['w', 'a', 's', 'd'].includes(key)) {
       this.keys.add(key)
       this.drive()
@@ -50,8 +65,30 @@ export class Pilot {
   }
   clear() {
     this.keys.clear()
-    this.look = null
+    this.setMouseLook(false)
     this.drive()
+  }
+  setMouseLook(active) {
+    this.look = null
+    this.mouseLook = active
+    const canvas = this.view.canvas
+    if (!active) {
+      if (document.pointerLockElement === canvas) document.exitPointerLock()
+      return
+    }
+    // Without pointer lock the canvas still accepts button-free mouse
+    // movement. Browsers can reject re-locking immediately after Escape.
+    try {
+      canvas.requestPointerLock?.()?.catch(() => {})
+    } catch {}
+  }
+  down(e) {
+    if (this.first && e.pointerType === 'mouse') {
+      if (e.button === 0 && document.pointerLockElement !== this.view.canvas) this.setMouseLook(true)
+      return
+    }
+    this.look = e
+    this.view.canvas.setPointerCapture(e.pointerId)
   }
   drive(jump = false) {
     if (!this.item) return
@@ -67,33 +104,42 @@ export class Pilot {
     this.changed = false
   }
   move(e) {
+    if (this.first && e.pointerType === 'mouse') {
+      if (this.mouseLook && !document.pointerLockElement) this.turn(e.movementX, e.movementY)
+      return
+    }
     if (!this.look || this.look.pointerId !== e.pointerId) return
-    const speed = 0.006 * sensitivity('orbit')
-    const a = this.yaw - (e.clientX - this.look.clientX) * speed
-    this.yaw = Math.atan2(Math.sin(a), Math.cos(a))
-    this.pitch = clamp(this.pitch - (e.clientY - this.look.clientY) * speed, -1.36, 1.36)
+    this.turn(e.clientX - this.look.clientX, e.clientY - this.look.clientY)
     this.look = e
+  }
+  turn(dx, dy) {
+    const speed = 0.006 * sensitivity('orbit')
+    const a = this.yaw - dx * speed
+    this.yaw = Math.atan2(Math.sin(a), Math.cos(a))
+    this.pitch = clamp(this.pitch - dy * speed, -1.36, 1.36)
     this.changed = true
   }
-  update(user) {
+  update(user, interactions) {
     const item = [...this.view.entries.values()].find((e) => e.pilot === user)
     const { camera } = this.view
     if (item !== this.item) {
       if (this.item) {
         for (const { mesh } of this.item.parts) mesh.visible = true
         this.keys.clear()
-        this.look = null
+        this.setMouseLook(false)
         camera.fov = 34
         camera.updateProjectionMatrix()
         this.view.orbit()
       }
-      $('#pilot').hidden = !item
-      $('.bottom').hidden = !!item
+      $('#pilot').hidden = $('#pilotIdentity').hidden = !item
+      $('.bottom').hidden = $('#gameTitle').hidden = !!item
       $('#home').hidden = !!item
       this.item = item
       if (item) {
+        this.status = null
         this.t = tag(item.d, 'creature')
         this.root = partFor(item.model, this.t)
+        this.torso = this.t.parts?.torso ? partFor(item.model, this.t.parts.torso) : this.root
         this.first = false
         this.pitch = this.t.pitch * rad
         this.last = 0
@@ -103,6 +149,7 @@ export class Pilot {
         camera.fov = 65
         camera.updateProjectionMatrix()
         $('#pilotName').textContent = item.d.name
+        $('#pilotName').title = item.d.name
       }
     }
     if (!item) return
@@ -112,8 +159,7 @@ export class Pilot {
     const eye = new Vector3(...this.t.point).applyQuaternion(q).add(root.position)
     for (const { mesh } of item.parts) mesh.visible = !this.first
     // Keep first person at the picked head. Frame the body in third person.
-    if (!this.first && this.t.parts?.torso)
-      eye.lerp(item.parts[partFor(item.model, this.t.parts.torso)].mesh.position, 0.88)
+    if (!this.first) eye.lerp(item.parts[this.torso].mesh.position, 0.88)
     camera.position.copy(eye)
     camera.quaternion.setFromEuler(new Euler(this.pitch - (this.first ? 0 : 0.25), this.yaw, 0, 'YXZ'))
     if (!this.first) {
@@ -126,15 +172,56 @@ export class Pilot {
     camera.position.y = Math.max(0.09, camera.position.y)
     camera.updateMatrixWorld()
     this.view.dirty = true
+    this.controls(item, interactions)
+  }
+  controls(item, interactions) {
+    const focus = this.view.entries.get(interactions?.[0])
+    const state = item.ragdoll ? 'ragdoll' : item.held ? 'grabbed' : item.state || 'idle'
+    const status = [
+      state,
+      item.held,
+      item.carrying,
+      focus?.id,
+      this.first,
+      this.mouseLook,
+      this.touch.matches,
+      ...this.keys,
+    ].join('/')
+    if (status === this.status) return
+    this.status = status
     const set = (sel, s) => {
-      if ($(sel).textContent !== s) $(sel).textContent = s
+      const el = $(sel)
+      if (el.textContent !== s) el.textContent = s
     }
-    set('#cameraMode', this.first ? 'Third person' : 'First person')
-    set('#limp', item.ragdoll ? 'Stand up' : 'Ragdoll')
-    set('#pickup', item.carrying ? 'Drop' : 'Pick up')
-    set('#moveState', item.ragdoll ? 'ragdoll' : item.held ? 'grabbed' : item.state || 'idle')
-    const weapon = this.view.entries.get(item.carrying) || item
-    const use = item.carrying ? actionFor(weapon.d) : tag(weapon.d, 'launcher') ? 'Fire' : null
+    set('#cameraMode span', this.first ? 'Third person' : 'First person')
+    set('#limp span', item.ragdoll ? 'Stand up' : 'Ragdoll')
+    set('#moveState', state)
+    $('#reticle').hidden = !this.first || !(this.mouseLook || this.touch.matches)
+    $('#zoomHint').hidden = this.first
+    $('#cursorHint').hidden = !this.first
+    set(
+      '#lookHint span',
+      !this.first ? 'Drag to look' : this.mouseLook ? 'Mouse look' : 'Click scene to look',
+    )
+    set('#cursorHint span', this.mouseLook ? 'Free cursor' : 'Resume look')
+    for (const k of document.querySelectorAll('#moveHint kbd'))
+      k.classList.toggle('pressed', this.keys.has(k.textContent.toLowerCase()))
+
+    const carried = this.view.entries.get(item.carrying)
+    const available = !item.ragdoll && !item.held
+    $('#jump').disabled = !available || !this.t.jump
+    $('#rescue').disabled = !!item.held
+    const use = available && (carried ? actionFor(carried.d) : tag(item.d, 'launcher')?.ammo && 'Fire')
+    // Older room hosts don't send candidates. Keep their pickup button usable.
+    const pickup = carried || focus || (!interactions && available)
+    $('#interaction').hidden = !pickup && !use
+    $('#itemInfo').hidden = !carried && !focus && !use
+    $('#pickup').hidden = !pickup
+    $('#pickup').classList.toggle('primary', !carried)
+    set('#pickup span', carried ? 'Drop' : 'Pick up')
+    set('#itemName b', (carried || focus || item).d.name)
+    $('#aimName').hidden = !carried || !focus
+    set('#aimName b', carried && focus ? focus.d.name : '')
     $('#fire').hidden = !use
     if (use) set('#fire', use)
   }

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { tag } from './motion.js'
-import { freeToMove, pointOn, yawRotation } from './creatures.js'
+import { carryTarget, freeToMove, pointOn, yawRotation } from './creatures.js'
 import { nearestSurface } from './steering.js'
 
 // Decisions use capabilities saved on the object, never its display name.
@@ -18,6 +18,22 @@ export function gripFor(item, incidental = false) {
   // Small scraps can be investigated even if the designer didn't label them.
   if (!throwable(item.d) && !tag(item.d, 'swingable') && (!incidental || item.size.length() > 1.25)) return
   return { piece: item.model.groups[0].panels[0].piece, point: [0, 0, 0], yaw: 0, pitch: 0 }
+}
+// The first option is the one G will pick up. Measure from the actual
+// carrying point to the grip, including on articulated designs.
+export function pickupChoices(table, carrier) {
+  if (carrier.carrying || carrier.held || carrier.ragdoll) return []
+  const { point } = carryTarget(carrier)
+  const choices = []
+  for (const item of table.items.values()) {
+    if (item === carrier || item.held || item.pilot) continue
+    const grip = gripFor(item)
+    if (!grip) continue
+    const handle = pointOn(item, grip)
+    const gap = point.distanceTo(handle.point)
+    if (gap < 3) choices.push({ item, grip, index: handle.index, gap })
+  }
+  return choices.sort((a, b) => a.gap - b.gap)
 }
 function weighted(list, random) {
   let at = random() * list.reduce((sum, e) => sum + e.weight, 0)
@@ -72,11 +88,17 @@ export function shotVelocity(start, goal, body, dt) {
 function forward(c) {
   return new Vector3(0, 0, -1).applyQuaternion(yawRotation(c.yaw))
 }
+export function throwChoices(table, hand) {
+  const { carrier, item, body } = hand
+  if (carrier.held || carrier.ragdoll || actionFor(item.d) !== 'Throw') return []
+  return targetChoices(table, item, body.translation(), forward(carrier.creature)).sort(
+    (a, b) => b.weight - a.weight,
+  )
+}
 export function useItem(table, user, carrier, choice) {
   const hand = table.hands.get(user)
   if (hand?.carrier !== carrier || carrier.held || carrier.ragdoll) return
   const { item, body } = hand
-  const c = carrier.creature
   switch (actionFor(item.d)) {
     case 'Fire':
       return table.launch(item)
@@ -88,11 +110,10 @@ export function useItem(table, user, carrier, choice) {
       break
     case 'Throw': {
       const p = body.translation()
-      const heading = forward(c)
-      const goal = choice ?? targetChoices(table, item, p, heading).sort((a, b) => b.weight - a.weight)[0]
+      const goal = choice ?? throwChoices(table, hand)[0]
       const velocity = goal
         ? shotVelocity(p, goal, body, table.world.timestep)
-        : heading.multiplyScalar(6.4).setY(4.7)
+        : forward(carrier.creature).multiplyScalar(6.4).setY(4.7)
       table.release(user)
       for (const b of item.bodies) {
         b.setLinvel(velocity, true)

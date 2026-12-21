@@ -5,6 +5,57 @@ import { workshop } from './bench.js'
 import { clamp } from './pattern.js'
 import { rig } from './assembly.js'
 
+// Stamp the visible silhouette in the stencil, then draw offset copies in
+// one instanced draw. This keeps a constant-width rim even on flat cutouts.
+const mask = new T.MeshBasicMaterial({
+  side: T.DoubleSide,
+  colorWrite: false,
+  depthWrite: false,
+  stencilWrite: true,
+  stencilRef: 1,
+  stencilZPass: T.ReplaceStencilOp,
+})
+function rimMaterial(color, width) {
+  return new T.ShaderMaterial({
+    side: T.DoubleSide,
+    depthWrite: false,
+    stencilWrite: true,
+    stencilRef: 1,
+    stencilFunc: T.NotEqualStencilFunc,
+    uniforms: { color: { value: new T.Color(color) }, offset: { value: new T.Vector2() } },
+    vertexShader: `
+      uniform vec2 offset;
+      void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        float angle = float(gl_InstanceID) * 6.2831853 / 12.;
+        gl_Position.xy += vec2(cos(angle), sin(angle)) * offset * gl_Position.w;
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      void main() {
+        gl_FragColor = vec4(color, 1.);
+        #include <colorspace_fragment>
+      }`,
+    userData: { width },
+  })
+}
+function highlight(part, material) {
+  if (!part.outline && material) {
+    const { mesh } = part
+    const stamp = new T.Mesh(mesh.geometry, mask)
+    const outline = new T.InstancedMesh(mesh.geometry, material, 12)
+    stamp.renderOrder = 1
+    outline.renderOrder = 2
+    mesh.add(stamp)
+    stamp.add(outline)
+    part.outline = outline
+  }
+  if (part.outline) {
+    part.outline.parent.visible = !!material
+    if (material) part.outline.material = material
+  }
+}
+
 export class View {
   constructor(el) {
     this.canvas = el
@@ -12,6 +63,7 @@ export class View {
     this.renderer = new T.WebGLRenderer({
       canvas: el,
       antialias: true,
+      stencil: true,
       alpha: false,
       powerPreference: 'high-performance',
     })
@@ -23,6 +75,8 @@ export class View {
     this.center = new T.Vector3()
     this.entries = new Map()
     this.spot = contact()
+    this.focus = rimMaterial(0xffce42, 4)
+    this.available = rimMaterial(0xcaffec, 2)
     this.home()
     lights(this.scene, 13)
     workshop(this.scene)
@@ -40,6 +94,10 @@ export class View {
     )
     this.renderer.shadowMap.enabled = prefs.quality !== 'light'
     this.renderer.setSize(innerWidth, innerHeight, false)
+    for (const material of [this.focus, this.available])
+      material.uniforms.offset.value
+        .set(2 / innerWidth, 2 / innerHeight)
+        .multiplyScalar(material.userData.width)
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
     this.orbit()
@@ -93,8 +151,9 @@ export class View {
     }
     for (const [id, e] of this.entries)
       if (!keep.has(id)) {
-        for (const { mesh, spot } of e.parts) {
+        for (const { mesh, spot, outline } of e.parts) {
           this.scene.remove(mesh, spot)
+          outline?.dispose()
           mesh.geometry.dispose()
           mesh.material[0].dispose()
           spot.material.dispose()
@@ -128,8 +187,10 @@ export class View {
       }
     }
   }
-  draw(selected, hover, selectedPart) {
-    for (const [id, design] of this.entries)
+  draw(selected, hover, selectedPart, interactions = []) {
+    for (const [id, design] of this.entries) {
+      const rank = interactions.indexOf(id)
+      const rim = rank === 0 ? this.focus : rank > 0 ? this.available : null
       for (const e of design.parts) {
         if (!e.p) continue
         const { mesh, spot, size, p, q } = e
@@ -141,18 +202,13 @@ export class View {
           mesh.quaternion.slerp(q, 0.42)
           this.dirty = true
         }
-        const tint =
-          selected === id && selectedPart === mesh.userData.part
-            ? 0x48270b
-            : hover === id && this.hitPart === mesh.userData.part
-              ? 0x261a09
-              : design.held
-                ? 0x143a24
-                : e.pin
-                  ? 0x002435
-                  : 0
+        let tint = design.held ? 0x143a24 : e.pin ? 0x002435 : 0
+        if (rim) tint = rank === 0 ? 0x673b00 : 0x094635
+        else if (selected === id && selectedPart === mesh.userData.part) tint = 0x48270b
+        else if (hover === id && this.hitPart === mesh.userData.part) tint = 0x261a09
         if (e.tint !== tint) {
           e.tint = tint
+          highlight(e, rim)
           mesh.material[0].emissive.setHex(tint)
           this.dirty = true
         }
@@ -163,6 +219,7 @@ export class View {
         spot.material.opacity = clamp(1.2 - Math.max(0, y - size.y / 2) * 0.72, 0.02, 1)
         spot.rotation.z = new T.Euler().setFromQuaternion(mesh.quaternion, 'YXZ').y
       }
+    }
     if (this.dirty) {
       this.renderer.render(this.scene, this.camera)
       this.dirty = false

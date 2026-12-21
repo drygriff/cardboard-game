@@ -1437,69 +1437,322 @@ dialog:has(.preferences) {
   max-width: 144px;
   pointer-events: auto;
 }
-#pilot {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 94vw;
+/* Inhabiting */
+h1:has(#pilotIdentity:not([hidden])) {
+  font-size: clamp(26px, 3vw, 38px);
+  transform: none;
+  letter-spacing: -0.5px;
+}
+#pilotIdentity {
   display: grid;
-  gap: 8px;
-  padding: 10px 16px;
-  text-align: center;
+  justify-items: start;
+  gap: 2px;
 }
-#pilot .row {
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
+#pilotName,
+#itemInfo b {
+  font-weight: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-#pilot button {
-  padding: 6px 10px;
-  font-size: 14px;
-  min-height: 32px;
-}
-#pilot p {
-  font-size: 12px;
+#pilotName {
+  max-width: min(42vw, 440px);
+  padding: 0 3px;
 }
 #moveState {
-  font-size: 12px;
-  text-transform: uppercase;
-  color: var(--green);
+  font: 1000 11px Nunito, sans-serif;
+  -webkit-text-stroke: 0;
+  color: var(--brown);
+  background: var(--gold);
+  border: var(--edge);
+  padding: 2px 9px;
+  border-radius: 20px;
   letter-spacing: 1px;
+  text-transform: uppercase;
 }
-.hideHints #pilot p {
+#reticle {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1.5px #251912b3, inset 0 0 0 1px #251912b3;
+}
+#pilot {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  inset-inline: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+#pilotBar,
+#interaction,
+#pilotHints,
+#pilotHints > span,
+#itemInfo span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#pilotBar {
+  padding: 6px;
+  border-radius: 20px;
+  gap: 2px;
+}
+#pilot button {
+  padding: 0 10px;
+  gap: 6px;
+  min-height: 42px;
+  border-radius: 13px;
+  font-size: 14px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+#pilotBar button {
+  border: 0;
+  background: transparent;
+}
+#pilotBar button:hover:not(:disabled) {
+  background: #f4e2bb;
+}
+#pilotBar svg,
+#itemInfo svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+#pilotBar svg {
+  color: var(--green);
+}
+#pilotBar #dismount {
+  background: #f9d9c2;
+}
+#dismount svg {
+  color: #a7442c;
+}
+#pilot kbd,
+#pilot [data-key]::after {
+  content: attr(data-key);
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  padding: 0 5px;
+  height: 21px;
+  font: 1000 12px Nunito, sans-serif;
+  border: 1px solid #39281f85;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  color: var(--brown);
+  background: #fffdf5;
+}
+#pilot kbd.pressed {
+  background: var(--gold);
+  transform: translateY(1px);
+}
+#pilotHints,
+#interaction {
+  background: #103d35ed;
+  border-radius: 18px;
+  color: var(--cream);
+}
+#pilotHints {
+  gap: 20px;
+  font-size: 13px;
+  padding: 5px 14px;
+}
+#pilotHints svg {
+  width: 17px;
+  height: 17px;
+  color: #ffd479;
+}
+#moveHint kbd + kbd {
+  margin-left: -4px;
+}
+#interaction {
+  max-width: 95vw;
+  padding: 5px 5px 5px 16px;
+  background: #153e37;
+  border: var(--edge);
+  box-shadow: var(--shade);
+}
+#itemInfo {
+  display: grid;
+  gap: 2px;
+  margin-right: 6px;
+}
+#itemInfo b {
+  max-width: min(36vw, 320px);
+}
+#itemInfo svg,
+#aimName {
+  color: #ffda75;
+}
+#interaction button {
+  color: var(--brown);
+}
+#walkPad,
+.hideHints #pilotHints,
+.hideHints #pilot [data-key]::after,
+#hud:has(#pilot:not([hidden])) #restore {
   display: none;
 }
-@media (max-width: 650px) {
+@media (max-width: 860px), (max-height: 540px) {
   #pilot {
-    padding: 8px;
-    bottom: 12px;
+    gap: 9px;
+    bottom: max(9px, env(safe-area-inset-bottom));
   }
   #pilot button {
-    font-size: 12px;
-    padding: 4px 8px;
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 7px;
+    min-height: 38px;
   }
-  #pilot p {
+  #pilotBar svg {
     display: none;
   }
+  #pilotBar {
+    padding: 4px;
+  }
+  #hud:has(#pilot:not([hidden])) #help {
+    bottom: auto;
+    top: 88px;
+    right: var(--pad);
+    left: auto;
+  }
+  #pilotName {
+    max-width: 32vw;
+  }
 }
-#walkPad {
-  display: none;
-}
-@media (pointer: coarse) {
-  #walkPad {
-    display: flex;
-    gap: 6px;
+@media (max-width: 600px) {
+  #pilotBar {
+    max-width: 100%;
+    flex-wrap: wrap;
     justify-content: center;
   }
-  #pilot #walkPad button {
-    font-size: 22px;
-    min-width: 48px;
-    touch-action: none;
+  #pilotBar button {
+    flex-direction: column-reverse;
+    padding: 4px 6px;
+    font-size: 12px;
   }
-  #pilot p {
+  #pilotHints {
+    font-size: 12px;
+    gap: 10px;
+  }
+  #pilotHints #zoomHint,
+  #pilotHints svg {
     display: none;
+  }
+  #itemInfo {
+    font-size: 14px;
+  }
+  #itemInfo b {
+    max-width: min(42vw, calc(95vw - 228px));
+  }
+  #interaction {
+    gap: 3px;
+    padding-left: 9px;
+  }
+}
+@media (max-width: 345px) {
+  #pilotBar button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  #pilotName {
+    max-width: 27vw;
+  }
+}
+@media (max-height: 500px) and (pointer: fine) {
+  #pilotHints {
+    padding-block: 2px;
+  }
+  #interaction {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    margin-bottom: 6px;
+  }
+  #pilotBar {
+    padding: 2px;
+  }
+  #pilot button {
+    min-height: 32px;
+  }
+}
+@media (pointer: coarse) {
+  #pilotHints,
+  #pilot [data-key]::after {
+    display: none;
+  }
+  #walkPad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    gap: 4px;
+    justify-self: start;
+    margin: 0 0 6px 4px;
+  }
+  #pilot #walkPad button {
+    font-size: 24px;
+    min-height: 46px;
+    touch-action: none;
+    box-shadow: 0 2px var(--brown);
+  }
+  [data-walk=w] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  [data-walk=a] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-walk=s] {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  [data-walk=d] {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  #hud:has(#pilot:not([hidden])) #help {
+    bottom: auto;
+    top: 88px;
+    right: var(--pad);
+    left: auto;
+  }
+}
+@media (pointer: coarse) and (max-width: 619px) {
+  #pilotBar #jump {
+    position: absolute;
+    bottom: 9px;
+    right: 8px;
+    width: 68px;
+    height: 68px;
+    border: var(--edge);
+    box-shadow: var(--shade);
+    border-radius: 50%;
+    background: var(--gold);
+    flex-direction: column;
+  }
+  #pilotBar #jump svg {
+    display: block;
+    color: inherit;
+  }
+  #itemInfo b {
+    max-width: calc(95vw - 177px);
+  }
+}
+@media (pointer: coarse) and (min-width: 620px) {
+  #pilot {
+    padding-left: 164px;
+    justify-items: end;
+  }
+  #walkPad {
+    position: absolute;
+    bottom: 0;
   }
 }
 /* Joint workspace */

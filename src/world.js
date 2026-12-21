@@ -2,7 +2,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
 import { clamp } from './pattern.js'
-import { play, aiHand, cancelPlay, encourage, gripFor, noticeDrop, useItem } from './play.js'
+import { play, aiHand, cancelPlay, encourage, pickupChoices, throwChoices, noticeDrop, useItem } from './play.js'
 import { clearContacts, unstick } from './recovery.js'
 import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
 import {
@@ -10,11 +10,9 @@ import {
   groundCreature,
   groundIK,
   moveCreature,
-  partFor,
   pointOn,
   resetInput,
   setupCreature,
-  carryTarget,
 } from './creatures.js'
 import { rig, midpoint } from './assembly.js'
 const rad = Math.PI / 180
@@ -229,21 +227,18 @@ export class Table {
         delete item.pilot
       }
   }
+  interactions(user) {
+    for (const item of this.items.values()) {
+      if (item.pilot !== user) continue
+      const hand = this.hands.get(user)
+      if (hand?.carrier === item) return throwChoices(this, hand).map((o) => o.target.id)
+      return pickupChoices(this, item).map((o) => o.item.id)
+    }
+    return []
+  }
   pickup(user, carrier) {
     if (carrier.carrying) return this.release(user)
-    const { point } = carryTarget(carrier)
-    let best,
-      dist = 3
-    for (const item of this.items.values()) {
-      const grip = gripFor(item)
-      if (!grip || item.held || item === carrier || item.pilot) continue
-      const handle = pointOn(item, grip)
-      const gap = point.distanceTo(handle.point)
-      if (gap < dist && !item.bodies[handle.index].isFixed()) {
-        best = { item, grip, index: handle.index }
-        dist = gap
-      }
-    }
+    const best = pickupChoices(this, carrier)[0]
     check(best, 'Move closer to a Holdable item.')
     this.hold(user, carrier, best.item, best.grip, best.index)
   }

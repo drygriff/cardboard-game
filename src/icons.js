@@ -1,4 +1,11 @@
 import {
+  ArrowUpFromLine,
+  PersonStanding,
+  LifeBuoy,
+  LogOut,
+  Mouse,
+  MousePointerClick,
+  Target,
   Search,
   Upload,
   Download,
@@ -64,6 +71,13 @@ import {
   FilePlus2,
 } from 'lucide'
 const shapes = {
+  jump: ArrowUpFromLine,
+  limp: PersonStanding,
+  rescue: LifeBuoy,
+  leave: LogOut,
+  mouse: MousePointerClick,
+  zoom: Mouse,
+  target: Target,
   search: Search,
   upload: Upload,
   download: Download,

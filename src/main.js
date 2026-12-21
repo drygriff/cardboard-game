@@ -228,11 +228,7 @@ function release() {
   canvas.style.cursor = ''
 }
 function down(e) {
-  if (pilot.item) {
-    pilot.look = e
-    canvas.setPointerCapture(e.pointerId)
-    return
-  }
+  if (pilot.item) return pilot.down(e)
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, [e.clientX, e.clientY])
     if (touches.size === 2) {
@@ -424,7 +420,7 @@ function bind() {
   canvas.onwheel = (e) => {
     e.preventDefault()
     if (pilot.item) {
-      pilot.distance = clamp(pilot.distance * Math.exp(e.deltaY * 0.001), 1, 24)
+      if (!pilot.first) pilot.distance = clamp(pilot.distance * Math.exp(e.deltaY * 0.001), 1, 24)
       return
     }
     view.orbit(0, 0, Math.exp(e.deltaY * 0.001 * sensitivity('zoom')))
@@ -544,7 +540,8 @@ function help() {
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
  <p>With AI on, hold a small item beside a creature to get its attention. Drop it there and the creature may pick it up. People try tools and aim throws at targets. Dogs chase thrown items.</p>
  <p>Choose <b>Follow mouse</b> to lead a creature, even with AI off. Click or tap an object to encourage it to interact. Click the table to redirect it or press Esc to stop. Unstick (U) moves it to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
- <p>Select a creature and press I to inhabit it. WASD moves, dragging turns, Space jumps, V changes camera, R toggles ragdoll, G picks up or drops an item, F swings, throws or fires, and Esc leaves. On the table, X fires a selected Launcher.</p>
+ <p>Press <b>I</b> to inhabit a creature or leave it. Move with WASD, jump with Space, and toggle ragdoll with R. Drag to look in third person. Press <b>V</b> for first person and move the mouse freely. Tab frees the cursor. Click the scene to resume. On touchscreens, drag to look in either view.</p>
+ <p>Gold marks the next pickup or throw target. Mint outlines show other options. Press <b>G</b> to pick up or drop an item and <b>F</b> to swing, throw or fire. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }
@@ -602,6 +599,7 @@ function settings() {
 }
 let profile = 'Maker',
   players = [],
+  remoteInteractions = [],
   remote = new Map()
 function roster() {
   const active = !!room?.ready
@@ -808,6 +806,10 @@ function connect(code) {
       for (const row of m.frame)
         if (view.entries.get(row[0])?.parts.length !== row[10].length + 1) throw Error()
       view.update(m.frame, true)
+      const ids = m.interactions
+      if (ids !== undefined && (!Array.isArray(ids) || ids.length > limit || !ids.every((id) => keep.has(id))))
+        throw Error()
+      remoteInteractions = ids
       $('#restore').hidden = !m.canRestore
       if (requested && keep.has(requested)) {
         select(requested)
@@ -845,7 +847,8 @@ function frame() {
   }
   if (drag?.pending && performance.now() - drag.last >= 24) flushMove()
   if (!guest) syncTable()
-  pilot.update(user)
+  const interactions = guest ? remoteInteractions : table.interactions(user)
+  pilot.update(user, interactions)
   if (pilot.item && shelf.open) shelf.close()
   if (guiding) {
     const entry = view.entries.get(guiding)
@@ -863,7 +866,10 @@ function frame() {
       }
     }
   }
-  if (!editor.open) view.draw(selected, hover, selectedPart)
+  if (!editor.open) {
+    if (pilot.item) view.draw(null, null, 0, interactions)
+    else view.draw(selected, hover, selectedPart)
+  }
   if (selected) {
     const entry = view.entries.get(selected)
     if (!entry) select()

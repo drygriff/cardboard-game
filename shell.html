@@ -35,7 +35,8 @@
             <path d="M12 25 3 35l30 12 11-10 10 11 26-13-9-8-27 10z" fill="#ffdc8c" />
             <path d="M20 47v4m13 1v4m-10 0q3 5 7 3" />
             <path d="m58 59 7-4" stroke="#ffe1a0" /></svg
-          >BoardSlop
+          ><span id="gameTitle">BoardSlop</span>
+          <span id="pilotIdentity" hidden><b id="pilotName"></b><span id="moveState"></span></span>
         </h1>
         <div class="row">
           <button id="multi" data-icon="users"><span>Multiplayer</span></button>
@@ -57,16 +58,28 @@
       </header>
       <div id="people" hidden></div>
       <aside class="paper" id="shelf" aria-label="Place from library" hidden></aside>
-      <section id="pilot" class="paper" hidden>
-        <div class="row"><b id="pilotName"></b><span id="moveState"></span></div>
-        <div class="row">
-          <button id="cameraMode">First person</button>
-          <button id="jump">Jump</button>
-          <button id="rescue" title="Move to a clear spot (U)">Unstick</button>
-          <button id="limp">Ragdoll</button>
-          <button id="pickup">Pick up</button>
-          <button id="fire" hidden>Fire</button>
-          <button id="dismount" class="primary">Leave</button>
+      <section id="pilot" aria-label="Creature controls" hidden>
+        <div id="reticle" hidden></div>
+        <div id="interaction" hidden>
+          <div id="itemInfo" aria-live="polite">
+            <span id="itemName" data-icon="grab"><b></b></span>
+            <span id="aimName" data-icon="target" hidden><b></b></span>
+          </div>
+          <button id="pickup" data-key="G"><span>Pick up</span></button>
+          <button id="fire" data-key="F" class="primary" hidden>Fire</button>
+        </div>
+        <div id="pilotBar" class="paper">
+          <button id="jump" data-icon="jump" data-key="Space">Jump</button>
+          <button id="cameraMode" data-icon="eye" data-key="V"><span>First person</span></button>
+          <button id="limp" data-icon="limp" data-key="R"><span>Ragdoll</span></button>
+          <button id="rescue" data-icon="rescue" data-key="U" title="Move to a clear spot">Unstick</button>
+          <button id="dismount" data-icon="leave" data-key="I" title="Leave creature (I or Esc)">Leave</button>
+        </div>
+        <div id="pilotHints">
+          <span id="moveHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span id="lookHint" data-icon="mouse"><span></span></span>
+          <span id="zoomHint" data-icon="zoom">Scroll to zoom</span>
+          <span id="cursorHint" hidden><kbd>Tab</kbd> <span></span></span>
         </div>
         <div id="walkPad">
           <button data-walk="a" aria-label="Move left">←</button>
@@ -74,7 +87,6 @@
           <button data-walk="s" aria-label="Move back">↓</button>
           <button data-walk="d" aria-label="Move right">→</button>
         </div>
-        <p>WASD move · Drag to look · Space jump · V view · R ragdoll · U unstick · G grab · F use · Esc leave</p>
       </section>
       <div class="bottom">
         <div id="selection" class="row paper" hidden>

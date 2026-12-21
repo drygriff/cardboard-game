@@ -152,7 +152,13 @@ export class Room {
         c.known = current
         c.rev = table.revision
       }
-      c.send({ frame, players, added, canRestore: table.deleted.has(user) })
+      c.send({
+        frame,
+        players,
+        added,
+        canRestore: table.deleted.has(user),
+        interactions: table.interactions(user),
+      })
     }
   }
   fail(reason) {

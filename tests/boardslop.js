@@ -113,6 +113,8 @@ try {
   await p.keyboard.press('v')
   await p.waitForFunction(() => document.querySelector('#cameraMode').textContent === 'Third person')
   await snap('eyes')
+  await p.keyboard.press('Tab')
+  await p.waitForFunction(() => !document.pointerLockElement && document.querySelector('#reticle').hidden)
   await click('#limp')
   await p.waitForFunction(() => document.querySelector('#moveState').textContent === 'ragdoll')
   await p.keyboard.press('r')
