@@ -75,7 +75,13 @@ node tests/describe.js
 
 **A push to `main` publishes the repository root.** The game runs from the committed `index.html`. Pages serves the static build. It does not run `npm run build`, host physics or store players' designs. Keep `.nojekyll`, the project URL and the `/cardboard-game/` path intact. Keep local reports, test exports and credentials out of the public tree.
 
-### Prepare an authorized release
+### When to publish
+
+Publish tested BoardSlop updates to the live site by default. Routine releases already have the user's approval. If the user asks to keep an update local or defer publication, follow that instruction.
+
+If a change could erase, overwrite, corrupt or prevent loading existing saves, address that risk before publishing. Check compatibility with copies of older saves, including a load, save and reopen cycle. If a specific risk remains, keep the update local, explain which saves are affected and ask the user how to proceed. A backward-compatible change that passes these checks follows the normal release process.
+
+### Prepare the release
 
 1. Check the remote with `git remote -v`. Work from the exact source changes intended for this release. A bundle built in a shared checkout can contain another agent's uncommitted code even if you stage only your own source files.
 2. For game changes, clear any test URL override and run the [relevant checks](#choose-tests). `npm.cmd run check` rebuilds the bundle. Include `index.html` with the source changes and any changed `LICENSES.txt`. If dependencies change, check `package-lock.json` and the license list in `build.js`. Documentation-only changes can leave the bundle untouched.
@@ -92,7 +98,7 @@ git diff --stat "origin/main..$release"
 git diff --check "origin/main..$release"
 ```
 
-When publication is authorized and the range is correct, `git push origin "${release}:refs/heads/main"` sends that exact revision. If another agent advanced the remote, fetch, reconcile the changes, rebuild and retest as appropriate. Avoid force-pushing the shared branch.
+Once the outgoing range is correct, `git push origin "${release}:refs/heads/main"` sends that exact revision. If another agent advanced the remote, fetch, reconcile the changes, rebuild and retest as appropriate. Avoid force-pushing the shared branch.
 
 ### Verify what players receive
 

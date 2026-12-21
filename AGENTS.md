@@ -2,6 +2,8 @@
 
 This directory is the Git root for **BoardSlop**, a browser-based cardboard physics sandbox. The folder and GitHub repository are named `cardboard-game`. Run project commands here. The parent folder contains other games.
 
+**Publish tested updates to the [live game](https://drygriff.github.io/cardboard-game/) by default and verify the deployment.** The user has authorized routine releases. Skip publication if the user says otherwise. If an update poses a specific risk to existing saves, fix and test compatibility first. If the risk remains, hold the release, explain the risk and ask the user how to proceed.
+
 ## Start with the player's intent
 
 Read [DESIGN.md](DESIGN.md) for the reasons behind the defaults and examples of how to extend the game. [README.md](README.md) covers player workflows and controls. [DEVELOPMENT.md](DEVELOPMENT.md) covers data flow, save formats and runtime behaviour. [TESTING.md](TESTING.md) maps each feature to its tests and explains how to isolate builds.
@@ -33,4 +35,4 @@ Use a recent Node.js, npm and installed Chrome for browser tests. In PowerShell 
 
 Keep player reports, downloads and screenshots in ignored `qa/`. Update the appropriate guide when behaviour or workflows change. Report which checks ran and what remains unverified.
 
-**Pushing to [drygriff/cardboard-game](https://github.com/drygriff/cardboard-game) on `main` publishes the repository root to [GitHub Pages](https://drygriff.github.io/cardboard-game/).** Use the [release and verification steps](TESTING.md#github-and-pages) for an authorized deployment. Check every outgoing commit when sharing a branch.
+Follow the [release and verification steps](TESTING.md#github-and-pages). Pushing to `main` on [drygriff/cardboard-game](https://github.com/drygriff/cardboard-game) publishes the repository root. Check every outgoing commit when sharing a branch.
