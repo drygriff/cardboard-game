@@ -4,6 +4,7 @@ import { describe, examplesForDescription } from '../src/describe.js'
 import { tag } from '../src/motion.js'
 import { launcherSheet } from './launcher.js'
 import { checkAim } from './aim.js'
+import { checkGrab } from './grab.js'
 try {
   const host = await page()
   await host.click('#multi')
@@ -103,6 +104,11 @@ try {
   await guest.waitForSelector('#selection', { state: 'hidden' })
   console.log('Guest fired a linked projectile and reopened the complete pattern')
   await checkAim(late, host)
+  await host.click('#settings')
+  await host.click('#empty')
+  await host.click('#confirm')
+  await late.waitForSelector('#selection', { state: 'hidden' })
+  await checkGrab(late)
   await host.click('#settings')
   await host.click('#empty')
   await host.click('#confirm')

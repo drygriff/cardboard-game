@@ -79,6 +79,7 @@ export class View {
     this.spot = contact()
     this.focus = rimMaterial(0xffce42, 4)
     this.available = rimMaterial(0xcaffec, 2)
+    this.grabbable = rimMaterial(0x8bdeff, 2.5)
     this.home()
     lights(this.scene, 13)
     workshop(this.scene)
@@ -96,7 +97,7 @@ export class View {
     )
     this.renderer.shadowMap.enabled = prefs.quality !== 'light'
     this.renderer.setSize(innerWidth, innerHeight, false)
-    for (const material of [this.focus, this.available])
+    for (const material of [this.focus, this.available, this.grabbable])
       material.uniforms.offset.value
         .set(2 / innerWidth, 2 / innerHeight)
         .multiplyScalar(material.userData.width)
@@ -131,6 +132,7 @@ export class View {
       false,
     )[0]
     this.hitPart = hit?.object.userData.part ?? 0
+    this.hitPoint = hit?.point
     return hit?.object.userData.id
   }
   catalog(list) {
@@ -197,7 +199,7 @@ export class View {
       }
     }
   }
-  draw(selected, hover, selectedPart, interactions = [], pointer) {
+  draw(selected, hover, selectedPart, interactions = [], pointer, grip) {
     const ray = pointer && this.cast(pointer.x, pointer.y)
     for (const [id, design] of this.entries) {
       const rank = interactions.indexOf(id)
@@ -220,12 +222,14 @@ export class View {
           this.dirty = true
         }
         let tint = design.held ? 0x143a24 : e.pin ? 0x002435 : 0
-        if (rim) tint = rim === this.focus ? 0x673b00 : 0x094635
+        const edge = rim || (grip?.id === id && grip.part === mesh.userData.part ? this.grabbable : null)
+        if (edge === this.grabbable) tint = 0x082638
+        else if (rim) tint = rim === this.focus ? 0x673b00 : 0x094635
         else if (selected === id && selectedPart === mesh.userData.part) tint = 0x48270b
         else if (hover === id && this.hitPart === mesh.userData.part) tint = 0x261a09
         if (e.tint !== tint) {
           e.tint = tint
-          highlight(e, rim)
+          highlight(e, edge)
           mesh.material[0].emissive.setHex(tint)
           this.dirty = true
         }

@@ -4,6 +4,7 @@ import { tag } from './motion.js'
 import { aimedMuzzle, maxLookPitch, partFor, orientation } from './creatures.js'
 import { clamp } from './pattern.js'
 import { sensitivity } from './settings.js'
+import { dragPath, reach } from './drag.js'
 import { $ } from './icons.js'
 
 const rad = Math.PI / 180
@@ -22,7 +23,7 @@ export class Pilot {
       }
     })
     document.addEventListener('mousemove', (e) => {
-      if (this.mouseLook && document.pointerLockElement === view.canvas) this.turn(e.movementX, e.movementY)
+      if (this.mouseLook && document.pointerLockElement === view.canvas) this.mouseMove(e)
     })
     for (const button of document.querySelectorAll('[data-walk]')) {
       button.onpointerdown = (event) => {
@@ -42,6 +43,7 @@ export class Pilot {
   }
   key(key, pointerType, shift = false) {
     if (!this.item) return
+    if (this.look?.grab && ['g', 'f', 'r', 'u'].includes(key)) this.release()
     const { id, carrying } = this.item
     if (key === 'escape' || key === 'i') {
       this.setMouseLook(false)
@@ -73,7 +75,8 @@ export class Pilot {
     this.drive()
   }
   setMouseLook(active) {
-    this.look = null
+    this.release()
+    this.pointer = null
     this.mouseLook = active
     const canvas = this.view.canvas
     if (!active) {
@@ -86,22 +89,45 @@ export class Pilot {
       canvas.requestPointerLock?.()?.catch(() => {})
     } catch {}
   }
+  reachable(x, y) {
+    const { item, view } = this
+    if (item.held || item.ragdoll || item.carrying) return
+    const id = view.hit(x, y)
+    const entry = view.entries.get(id)
+    const part = view.hitPart
+    if (!entry || entry === item || entry.held || entry.parts[part].pin) return
+    if (view.hitPoint.distanceTo(item.parts[this.torso].mesh.position) > reach) return
+    return { id, part, at: view.hitPoint.toArray() }
+  }
   down(e) {
-    if (this.first && e.pointerType === 'mouse') {
+    if (this.look) return
+    const mouse = this.first && e.pointerType === 'mouse'
+    const x = mouse ? innerWidth / 2 : e.clientX
+    const y = mouse ? innerHeight / 2 : e.clientY
+    if (mouse) {
       if (e.button !== 0) return
-      if (!this.mouseLook) this.setMouseLook(true)
-      else this.primary(innerWidth / 2, innerHeight / 2, e.shiftKey)
-      return
+      if (!this.mouseLook) return this.setMouseLook(true)
     }
-    this.look = { pointerId: e.pointerId, button: e.button, x: e.clientX, y: e.clientY }
-    this.view.canvas.setPointerCapture(e.pointerId)
+    const grab = e.button === 0 && this.reachable(x, y)
+    if (mouse && !grab) return this.primary(x, y, e.shiftKey)
+    this.look = { pointerId: e.pointerId, button: e.button, x, y, grab, mouse, dx: 0, dy: 0 }
+    if (!document.pointerLockElement) this.view.canvas.setPointerCapture(e.pointerId)
+  }
+  release() {
+    const look = this.look
+    this.flushDrag()
+    this.look = null
+    if (look?.path) this.send({ type: 'release', pilot: this.item.id })
+    const { canvas } = this.view
+    if (look && canvas.hasPointerCapture(look.pointerId)) canvas.releasePointerCapture(look.pointerId)
+    canvas.style.cursor = ''
   }
   up(e) {
     const look = this.look
     if (look?.pointerId !== e.pointerId) return
-    this.look = null
+    this.release()
     if (e.type === 'pointerup' && look.button === 0 && !look.dragged)
-      this.primary(e.clientX, e.clientY, e.shiftKey)
+      this.primary(look.mouse ? look.x : e.clientX, look.mouse ? look.y : e.clientY, e.shiftKey)
   }
   freeThrow(x, y) {
     this.send({ id: this.item.id, type: 'use', aim: this.view.cast(x, y).direction.toArray() })
@@ -134,18 +160,58 @@ export class Pilot {
     this.changed = false
   }
   move(e) {
+    if (e.pointerType === 'mouse') this.pointer = { x: e.clientX, y: e.clientY }
+    if (this.look?.grab && e.pointerType === 'mouse' && !(e.buttons & 1)) return this.up(e)
     if (this.first && e.pointerType === 'mouse') {
-      if (this.mouseLook && !document.pointerLockElement) this.turn(e.movementX, e.movementY)
+      if (this.mouseLook && !document.pointerLockElement) this.mouseMove(e)
       return
     }
     if (!this.look || this.look.pointerId !== e.pointerId) return
     const dx = e.clientX - this.look.x,
       dy = e.clientY - this.look.y
     if (!this.look.dragged && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 10 : 4)) return
-    this.look.dragged = true
-    this.turn(dx, dy)
+    this.drag(dx, dy)
+    if (!this.look) return
     this.look.x = e.clientX
     this.look.y = e.clientY
+  }
+  mouseMove(e) {
+    const look = this.look
+    if (!look?.mouse) return this.turn(e.movementX, e.movementY)
+    look.dx += e.movementX
+    look.dy += e.movementY
+    if (!look.dragged && Math.hypot(look.dx, look.dy) < 4) return
+    this.drag(look.dx, look.dy)
+    look.dx = look.dy = 0
+  }
+  drag(dx, dy) {
+    const look = this.look
+    look.dragged = true
+    if (!look.grab) return this.turn(dx, dy)
+    const { id, part, at } = look.grab
+    const pilot = this.item.id
+    if (!look.path) {
+      const entry = this.view.entries.get(id)
+      if (!entry || entry.held || entry.parts[part].pin || this.item.carrying) return this.release()
+      look.path = dragPath(
+        entry,
+        part,
+        this.view.camera,
+        innerHeight,
+        this.item.parts[this.torso].mesh.position,
+      )
+      look.started = performance.now()
+      this.send({ type: 'grab', id, part, at, pilot })
+    }
+    look.pending = { type: 'move', id, part, pilot, ...look.path(dx, dy) }
+    if (!this.view.smooth || !look.sent || performance.now() - look.sent >= 24) this.flushDrag()
+  }
+  flushDrag() {
+    const look = this.look
+    if (!look?.pending) return
+    this.send(look.pending)
+    look.pending = null
+    look.sent = performance.now()
   }
   turn(dx, dy) {
     const speed = 0.006 * sensitivity('orbit')
@@ -207,6 +273,18 @@ export class Pilot {
     }
     camera.position.y = Math.max(0.09, camera.position.y)
     camera.updateMatrixWorld()
+    const look = this.look
+    if (look?.grab) {
+      const target = this.view.entries.get(look.grab.id)
+      if (target?.held === user) look.owned = true
+      const lost =
+        target?.held !== user && (look.owned || target?.held || performance.now() - look.started > 1500)
+      if (!target || item.held || item.ragdoll || item.carrying || lost) this.release()
+      else if (look.pending && performance.now() - look.sent >= 24) this.flushDrag()
+    }
+    const pointer = this.first ? this.mouseLook && { x: innerWidth / 2, y: innerHeight / 2 } : this.pointer
+    this.grip = this.look ? this.look.grab : pointer && this.reachable(pointer.x, pointer.y)
+    this.view.canvas.style.cursor = this.look?.path ? 'grabbing' : this.grip ? 'grab' : ''
     this.view.dirty = true
     this.controls(item, interactions)
     if (!this.first && this.launcher) this.sight()
@@ -235,6 +313,8 @@ export class Pilot {
       focus?.id,
       this.first,
       this.mouseLook,
+      !!this.grip,
+      !!this.look?.path,
       this.touch.matches,
       ...this.keys,
     ].join('/')
@@ -256,16 +336,10 @@ export class Pilot {
     ring.hidden = !this.first || !(this.mouseLook || this.touch.matches)
     $('#zoomHint').hidden = this.first
     $('#cursorHint').hidden = !this.first
-    set(
-      '#lookHint span',
-      !this.first
-        ? this.launcher
-          ? 'Drag to aim'
-          : 'Drag to look'
-        : this.mouseLook
-          ? 'Mouse look'
-          : 'Click scene to look',
-    )
+    let hint = this.launcher ? 'Drag to aim' : 'Drag to look'
+    if (this.first) hint = this.mouseLook ? 'Mouse look' : 'Click scene to look'
+    if (this.grip) hint = this.look?.path ? 'Release to let go' : 'Drag to grab'
+    set('#lookHint span', hint)
     set('#cursorHint span', this.mouseLook ? 'Free cursor' : 'Resume look')
     for (const k of document.querySelectorAll('#moveHint kbd'))
       k.classList.toggle('pressed', this.keys.has(k.textContent.toLowerCase()))

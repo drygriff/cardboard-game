@@ -28,6 +28,7 @@ import {
   setupCreature,
 } from './creatures.js'
 import { rig, midpoint } from './assembly.js'
+import { bend, flap, reach } from './drag.js'
 const rad = Math.PI / 180
 export const maxTurnRate = 240 * rad
 const pose = (body) => {
@@ -220,6 +221,13 @@ export class Table {
     }
     delete hand.item.held
     hand.body.setAngularDamping(1.08)
+    if (hand.hinge) {
+      // Let go without flinging the flap through the rest of its arc.
+      const base = hand.item.bodies[hand.hinge.base]
+      hand.body.setAngvel(base.angvel(), true)
+      hand.body.setLinvel(base.velocityAtPoint(hand.body.translation()), true)
+      return
+    }
     if (tossed && !hand.carrier && (!hand.item.creature || playGrip(hand.item))) {
       const v = hand.body.linvel()
       if (Math.hypot(v.x, v.y, v.z) > 2.25) this.noteThrow(hand.item, hand.body)
@@ -379,6 +387,7 @@ export class Table {
     if (m?.type === 'exit') return this.exit(user)
     if (m?.type === 'stopGuide') return this.stopGuide(user)
     if (m?.type === 'release') {
+      if (m.pilot != null && this.hands.get(user)?.actor?.id !== m.pilot) return
       this.release(user, true)
       return
     }
@@ -475,14 +484,19 @@ export class Table {
       item.ragdoll = !item.ragdoll
       if (item.ragdoll) {
         cancelPlay(this, item)
-        if (item.carrying) this.release(user)
+        if (item.carrying || this.hands.get(user)?.actor === item) this.release(user)
       }
       for (const b of item.bodies) b.wakeUp()
       return
     }
     // A player can always take an item from an autonomous creature.
     const holder = this.hands.get(item.held)?.carrier
-    if (holder && item.held === aiHand(holder) && ['grab', 'pin', 'delete'].includes(m.type))
+    if (
+      holder &&
+      m.pilot == null &&
+      item.held === aiHand(holder) &&
+      ['grab', 'pin', 'delete'].includes(m.type)
+    )
       cancelPlay(this, holder)
     check(!item.held || item.held === user, 'Someone is holding this object.')
     if (m.type === 'fire') {
@@ -533,22 +547,51 @@ export class Table {
     }
     if (m.type === 'grab') {
       check(!body.isFixed(), 'Unpin this object to move it.')
+      const hand = { item, body, turn: new Vector3(), target: vec(body.translation()) }
+      if (m.pilot != null) {
+        const actor = this.items.get(m.pilot)
+        check(actor?.pilot === user && actor !== item && !actor.held && !actor.ragdoll && !actor.carrying)
+        check(!item.held && coords(m.at, 3))
+        const root = actor.bodies[actor.creature.root]
+        const point = new Vector3(...m.at)
+        check(point.distanceTo(root.translation()) <= reach + 0.2, 'Move closer to grab that.')
+        let near = false
+        for (let k = 0; k < body.numColliders() && !near; k++) {
+          const hit = body.collider(k).projectPoint(point, true)
+          near = hit && point.distanceTo(hit.point) < 0.4
+        }
+        check(near, 'That piece moved. Try again.')
+        hand.actor = actor
+        hand.root = root
+        hand.relative = hand.target.clone().sub(root.translation())
+        hand.offset = point.sub(hand.target).applyQuaternion(new Quaternion().copy(body.rotation()).invert())
+        hand.hinge = flap(item.model, index, (i) => item.bodies[i].isFixed())
+        if (hand.hinge)
+          hand.angle = bend(hand.hinge, body.rotation(), item.bodies[hand.hinge.base].rotation())
+      }
       if (!item.carrying || !playGrip(item)) cancelPlay(this, item)
       this.release(user)
       item.held = user
       body.setAngularDamping(18)
-      this.hands.set(user, { item, body, turn: new Vector3(), target: vec(body.translation()) })
+      this.hands.set(user, hand)
     }
-    if (m.type === 'move' && item.held === user && this.hands.get(user)?.body === body && coords(m.p, 3)) {
+    const hand = this.hands.get(user)
+    if (m.type === 'move' && item.held === user && hand?.body === body && hand.actor?.id === m.pilot) {
+      if (hand.hinge) {
+        if (Number.isFinite(m.angle)) hand.angle = clamp(m.angle, -hand.hinge.limit, hand.hinge.limit)
+        return
+      }
+      if (hand.actor) {
+        if (coords(m.relative, 3)) hand.relative.fromArray(m.relative)
+        return
+      }
+      if (!coords(m.p, 3)) return
       const [x, y, z] = m.p
-      this.hands.get(user).target.set(clamp(x, -10, 10), clamp(y, 0.06, 10), clamp(z, -10, 10))
+      hand.target.set(clamp(x, -10, 10), clamp(y, 0.06, 10), clamp(z, -10, 10))
       if (!coords(m.axis, 3)) return
       // Keep at most 50 ms of motion. Neither high polling rates nor a burst
       // of guest commands can bypass the fixed-step angular speed limit.
-      this.hands
-        .get(user)
-        .turn.add(new Vector3(...m.axis))
-        .clampLength(0, maxTurnRate * 0.05)
+      hand.turn.add(new Vector3(...m.axis)).clampLength(0, maxTurnRate * 0.05)
     }
   }
   step() {
@@ -580,6 +623,29 @@ export class Table {
       if (hand.carrier) followGrip(hand)
       const { body, target, turn } = hand
       hand.before = new Quaternion().copy(body.rotation()).normalize()
+      if (hand.actor) {
+        const root = vec(hand.root.translation())
+        const offset = hand.offset.clone().applyQuaternion(hand.before)
+        const point = offset.clone().add(body.translation())
+        if (hand.actor.held || hand.actor.ragdoll || point.distanceTo(root) > reach + 0.6) {
+          this.release(hand.item.held)
+          continue
+        }
+        if (hand.hinge) {
+          // Drive along the arc so the grab doesn't lift an unpinned support.
+          const base = hand.item.bodies[hand.hinge.base]
+          const error = hand.angle - bend(hand.hinge, hand.before, base.rotation())
+          const spin = hand.hinge.axis
+            .clone()
+            .applyQuaternion(hand.before)
+            .multiplyScalar(clamp(error * 17, -maxTurnRate, maxTurnRate))
+          const arm = hand.hinge.arm.clone().applyQuaternion(hand.before)
+          body.setAngvel(spin.clone().add(base.angvel()), true)
+          body.setLinvel(spin.cross(arm).add(base.velocityAtPoint(body.translation())), true)
+          continue
+        }
+        target.copy(hand.relative).add(offset).clampLength(0, reach).add(root).sub(offset)
+      }
       const delta = turn.clone().clampLength(0, maxTurnRate * this.world.timestep)
       turn.sub(delta)
       body.setAngvel(delta.divideScalar(this.world.timestep), true)

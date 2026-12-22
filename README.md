@@ -138,7 +138,11 @@ Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the
 
 ## Play with objects
 
-While inhabiting, **left-click** an outlined object to pick it up. **G** picks up the gold item closest to your creature’s grip or drops what you’re holding. Mint outlines mark other items within reach. Click to swing a sword or fire a launcher. Dragging still turns the camera.
+While inhabiting with an empty hand, **drag a nearby piece** to move it. Point with the cursor or the first-person ring, or touch the piece directly. A blue outline marks a draggable part. Walk to bring a loose piece along. Right-drag or drag empty space to look around in third person.
+
+Try the green door on **Little cottage**. Face it from outside and drag down and left to pull it open. Reverse to push it shut. Release partway and grab it again to continue. You can do this without pinning the house. Your own hinged flaps work too.
+
+**Left-click** a gold or mint item to pick it up. **G** picks up the gold item closest to your creature’s grip or drops what you’re holding. Mint outlines mark other items within reach. Click to swing a sword or fire a launcher. While carrying something, dragging still turns the camera.
 
 **Look up or down to aim a launcher.** Drag in third person or press **V** and move the mouse in first person. Click or press **F** to fire. In third person, the white ring shows the barrel direction. Shots leave the muzzle and drop under gravity. A powered neck tilts gently with your view within its hinge limits.
 
@@ -207,6 +211,7 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Tab in first person | Free the cursor for the buttons, or resume mouse look |
 | R, Esc | Toggle ragdoll, leave creature. The browser may use the first Esc to free the cursor |
 | G while inhabiting | Pick up a nearby item or drop it |
+| Left drag or touch drag while inhabiting | With a free hand, move a nearby piece or swing a hinged part |
 | Left click while inhabiting | Pick up an outlined item, use a held tool, aim at an outlined target or throw freely elsewhere |
 | Shift + F or Shift + left click | Throw without locking onto a target |
 | F while inhabiting | Swing, shoot, or throw toward a target ahead |

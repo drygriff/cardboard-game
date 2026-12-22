@@ -411,6 +411,7 @@ function bind() {
   canvas.onpointerdown = down
   canvas.onpointermove = move
   canvas.onpointerup = canvas.onpointercancel = up
+  canvas.onlostpointercapture = (e) => pilot.up(e)
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.ondblclick = (e) => {
     if (pilot.item || guiding || performance.now() - lastSuggestion < 500) return
@@ -540,7 +541,8 @@ function help() {
  <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
  <p>With AI on, hold a small item beside a creature to get its attention. Drop it there and the creature may pick it up. People try tools and aim throws at targets. Dogs chase thrown items.</p>
  <p>Choose <b>Guide</b> to lead a creature, even with AI off. Click the table to leave a gold marker until it arrives, or click an object to let the creature try it on its own. Either click ends guiding. Esc cancels. Unstick (U) moves a creature to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
- <p>Press <b>I</b> to inhabit a creature or leave it. Move with WASD, jump with Space, and toggle ragdoll with R. Drag to look in third person. Press <b>V</b> for first person and move the mouse freely. Tab frees the cursor. Click the scene to resume. On touchscreens, drag to look in either view.</p>
+ <p>Press <b>I</b> to inhabit a creature or leave it. Move with WASD, jump with Space, and toggle ragdoll with R. Right-drag or drag empty space to look in third person. Press <b>V</b> for first person and move the mouse freely. Tab frees the cursor. Click the scene to resume. On touchscreens, drag empty space to look in either view.</p>
+ <p>With an empty hand, <b>drag a nearby piece</b> to move it. Point with the cursor or first-person ring. Blue outlines mark parts you can drag, like the cottage door. Pull down and left from outside to open it, then reverse to close. Let go anywhere along the swing.</p>
  <p>Gold marks the main choice and mint shows other options. While inhabiting, left-click an outlined item to pick it up. Click to swing or fire. With a ball, click an outlined target to aim or click elsewhere for a free throw. <b>G</b> picks up or drops, <b>F</b> uses the item with automatic aim, and <b>Shift + F</b> throws freely. On the table, X fires a selected Launcher.</p>
  <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
@@ -872,7 +874,7 @@ function frame() {
     }
   }
   if (!editor.open) {
-    if (pilot.item) view.draw(null, null, 0, interactions)
+    if (pilot.item) view.draw(null, null, 0, interactions, null, pilot.grip)
     else if (guiding && guidePointer) view.draw(selected, hover, selectedPart, interactions, guidePointer)
     else view.draw(selected, hover, selectedPart)
   }

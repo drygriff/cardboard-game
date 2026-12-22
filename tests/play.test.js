@@ -9,6 +9,8 @@ import { tag } from '../src/motion.js'
 import { carryTarget, pointOn } from '../src/creatures.js'
 import { targetChoices, actionFor } from '../src/play.js'
 import { nearestSurface } from '../src/steering.js'
+import { Vector3 } from 'three'
+import { bend, flap } from '../src/drag.js'
 await init()
 const character = (kind) => describe(examplesForDescription(kind), kind)
 const smallPerson = (words = 'person throwable') =>
@@ -32,6 +34,63 @@ function simulate(run) {
     t.dispose()
   }
 }
+test('a pilot can stop, release and reverse an unpinned door without moving the building', () =>
+  simulate(({ t, add, act }) => {
+    const house = add(examples()[0][0])
+    const pilot = add(walker(), 0, 3)
+    act(pilot, 'inhabit')
+    const [wall, door] = house.bodies
+    const start = new Vector3().copy(wall.translation())
+    const hinge = flap(house.model, 1, () => false)
+    const degrees = () => 55 - (bend(hinge, door.rotation(), wall.rotation()) * 180) / Math.PI
+    const args = { pilot: pilot.id, part: 1 }
+    const pull = (angle) => {
+      act(house, 'grab', { ...args, at: new Vector3().copy(door.translation()).toArray() })
+      act(house, 'move', { ...args, angle })
+      for (let i = 0; i < 55; i++) t.step()
+      act(house, 'release', args)
+      for (let i = 0; i < 60; i++) t.step()
+      return degrees()
+    }
+    assert.ok(pull(4) < 1)
+    assert.ok(Math.abs(pull(-0.26) - 70) < 1)
+    assert.ok(Math.abs(pull(-4) - 110) < 1)
+    assert.ok(pull(4) < 1)
+    assert.ok(start.distanceTo(wall.translation()) < 0.02)
+    assert.equal(pilot.pilot, 'player')
+  }))
+
+test('pilot drags work on plain scraps and respect reach, ownership and interruptions', () =>
+  simulate(({ t, add, act }) => {
+    const pilot = add(walker())
+    const scrap = add({ ...sheet(), scale: 0.3 }, 1.8)
+    const far = add(sheet(), 7)
+    const args = { pilot: pilot.id }
+    const grab = (o) => act(o, 'grab', { ...args, at: new Vector3().copy(o.body.translation()).toArray() })
+    act(pilot, 'inhabit')
+    assert.throws(() => grab(pilot))
+    assert.throws(() => grab(far), /closer/)
+    assert.throws(() => act(far, 'grab', { ...args, at: [1, 0, 0] }), /moved/)
+    act(scrap, 'pin')
+    assert.throws(() => grab(scrap), /Unpin/)
+    act(scrap, 'pin')
+    grab(scrap)
+    assert.throws(() => t.act('other', { type: 'grab', id: scrap.id }), /holding/)
+    act(scrap, 'move', { ...args, relative: [1.5, 1, 0] })
+    for (let i = 0; i < 30; i++) t.step()
+    assert.ok(scrap.body.translation().y > 1)
+    act(pilot, 'drive', { move: [0, -1], yaw: 0 })
+    for (let i = 0; i < 35; i++) t.step()
+    assert.ok(scrap.body.translation().z < -0.6)
+    act(pilot, 'ragdoll')
+    assert.ok(!scrap.held)
+    assert.throws(() => grab(scrap))
+    act(pilot, 'ragdoll')
+    grab(scrap)
+    t.forget('player')
+    assert.ok(!scrap.held && !t.hands.size)
+  }))
+
 test('recipes resolve compound targets and pair keys independently of names', () => {
   for (const [noun, goal, match] of [
     ['basketball', 'basketball hoop', 'basketball'],
