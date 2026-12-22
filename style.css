@@ -1563,6 +1563,12 @@ h1:has(#pilotIdentity:not([hidden])) {
 #pilotBar button:hover:not(:disabled) {
   background: #f4e2bb;
 }
+#pilotBar [data-walk] {
+  touch-action: none;
+}
+#pilotBar [data-walk].pressed {
+  background: var(--gold);
+}
 #pilotBar svg,
 #itemInfo svg {
   width: 19px;
@@ -1646,7 +1652,7 @@ h1:has(#pilotIdentity:not([hidden])) {
 #hud:has(#pilot:not([hidden])) #restore {
   display: none;
 }
-@media (max-width: 860px), (max-height: 540px) {
+@media (max-width: 980px), (max-height: 540px) {
   #pilot {
     gap: 9px;
     bottom: max(9px, env(safe-area-inset-bottom));
@@ -1673,7 +1679,7 @@ h1:has(#pilotIdentity:not([hidden])) {
     max-width: 32vw;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 660px) {
   #pilotBar {
     max-width: 100%;
     flex-wrap: wrap;
@@ -1772,7 +1778,7 @@ h1:has(#pilotIdentity:not([hidden])) {
   }
 }
 @media (pointer: coarse) and (max-width: 619px) {
-  #pilotBar #jump {
+  #pilotBar :is(#jump, #brake, #ascend, #descend) {
     position: absolute;
     bottom: 9px;
     right: 8px;
@@ -1783,6 +1789,16 @@ h1:has(#pilotIdentity:not([hidden])) {
     border-radius: 50%;
     background: var(--gold);
     flex-direction: column;
+  }
+  #pilotBar :is(#ascend, #descend) {
+    height: 46px;
+    border-radius: 14px;
+  }
+  #pilotBar #ascend {
+    bottom: 60px;
+  }
+  #pilotBar #descend {
+    background: var(--cream);
   }
   #pilotBar #jump svg {
     display: block;
@@ -2599,6 +2615,87 @@ h1:has(#pilotIdentity:not([hidden])) {
   justify-content: space-between;
   padding: 10px 14px;
   min-height: 44px;
+}
+#description #wordBook {
+  border-radius: 12px;
+  background: #fff9ea;
+  border: 1px solid var(--paper-line);
+}
+#wordBook summary {
+  padding: 11px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 900;
+}
+#wordBook summary::-webkit-details-marker {
+  display: none;
+}
+#wordBook summary svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+#wordBook summary svg:last-child {
+  margin-left: auto;
+}
+#wordBook[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+#wordBook > div {
+  padding: 0 11px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--panel-gap);
+}
+#wordBook strong {
+  border-top: 1px solid var(--paper-line);
+  padding-top: 9px;
+  font-size: 14px;
+}
+#wordBook p {
+  font-size: 13px;
+}
+#paintWords {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 5px;
+}
+#paintWords button {
+  min-height: 24px;
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #44260f57;
+}
+#paintWords button:hover {
+  outline: 2px solid var(--brown);
+}
+#motion #labelGroups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--paper-tint);
+  border-radius: 11px;
+  gap: 2px;
+  padding: 3px;
+}
+#motion #labelGroups button {
+  padding: 4px 2px;
+}
+#motion #labelGroups [aria-pressed="true"] {
+  background: var(--green);
+  color: var(--cream);
+}
+#description #wordHints button {
+  background: #d5efdf;
+  color: var(--green);
+}
+#wordBook .wordChips svg {
+  width: 13px;
+  height: 13px;
 }
 #description #answerResult,
 #partEditor {

@@ -1,6 +1,8 @@
+import { familyFor } from './vocabulary.js'
 import { compile } from './pattern.js'
 import { examples, walker } from './examples.js'
 import { sword, basketball, hoop, soccerGoal } from './playthings.js'
+import { toys } from './toys.js'
 import { describe, examplesForDescription } from './describe.js'
 import { withIdle } from './motion.js'
 
@@ -101,6 +103,7 @@ export function builtins() {
     { startClip: 1, design: walker() },
     ...[sword, basketball, hoop, () => basketball(true), soccerGoal].map((make) => ({ design: make() })),
     ...table.slice(1),
+    ...toys().map((design) => ({ design })),
   ].map((entry) => ({ ...entry, builtin: true }))
 }
 
@@ -120,7 +123,13 @@ export const sourceName = ({ builtin, folder }) =>
 
 export function matching(entries, query, scope = 'all') {
   const text = query.trim().toLowerCase()
-  return entries.filter(({ design: d, folder, builtin, answer }) => {
+  // Include direct aliases of capabilities. “Car” finds a drivable
+  // design without treating every creature as a match for “cat”.
+  const family = familyFor(text)
+  const related = []
+  let exact = false
+  const direct = entries.filter((entry) => {
+    const { design: d, folder, builtin, answer } = entry
     if (
       (scope === 'builtins' && !builtin) ||
       (scope === 'mine' && builtin) ||
@@ -128,9 +137,15 @@ export function matching(entries, query, scope = 'all') {
     )
       return false
     if (!text) return true
-    return [d.name, d.description?.text ?? answer, folder, ...(d.labels ?? []).map((t) => t.word)]
+    const words = [d.name, d.description?.text ?? answer, folder, ...(d.labels ?? []).map((t) => t.word)]
       .join(' ')
       .toLowerCase()
-      .includes(text)
+    if (words.includes(text)) {
+      exact ||= (' ' + words + ' ').includes(' ' + text + ' ')
+      return true
+    }
+    if (family && d.labels?.some((t) => t.word === family)) related.push(entry)
+    return false
   })
+  return exact ? direct : direct.concat(related)
 }

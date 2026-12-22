@@ -70,13 +70,16 @@
         </div>
         <div id="pilotBar" class="paper">
           <button id="jump" data-icon="jump" data-key="Space">Jump</button>
+          <button id="ascend" data-walk="space" data-key="Space" hidden>Rise</button>
+          <button id="descend" data-walk="shift" data-key="Shift" hidden>Descend</button>
+          <button id="brake" data-walk="space" data-key="Space" hidden>Brake</button>
           <button id="cameraMode" data-icon="eye" data-key="V"><span>First person</span></button>
           <button id="limp" data-icon="limp" data-key="R"><span>Ragdoll</span></button>
           <button id="rescue" data-icon="rescue" data-key="U" title="Move to a clear spot">Unstick</button>
           <button id="dismount" data-icon="leave" data-key="I" title="Leave creature (I or Esc)">Leave</button>
         </div>
         <div id="pilotHints">
-          <span id="moveHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span id="moveHint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></span>
           <span id="lookHint" data-icon="mouse"><span></span></span>
           <span id="throwHint" hidden><kbd>Shift + F</kbd> Free throw</span>
           <span id="zoomHint" data-icon="zoom">Scroll to zoom</span>
@@ -96,6 +99,7 @@
           <button hidden id="guide" aria-pressed="false">Guide</button>
           <button hidden id="unstick" data-act="unstick" title="Move to a clear spot (U)">Unstick</button>
           <button hidden id="ragdoll" data-act="ragdoll">Ragdoll</button>
+          <button hidden id="playNote" data-act="note">Play note</button>
           <button hidden id="shoot" data-act="fire">Fire</button>
           <select class="propsSelect" id="currentClip" aria-label="Play animation" hidden></select>
           <button id="power" data-act="power" title="Toggle motors (P)" hidden></button

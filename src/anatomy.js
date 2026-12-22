@@ -233,7 +233,7 @@ export function animateBody(d, plan, kind, speed) {
               ? 28
               : 24
     const swing = (amount * sign) / divide
-    channels.set(i, { phase, role, swing })
+    channels.set(i, { phase, role, swing, lift: Math.sign(tangent.y) || sign })
     if (!f.hinge) count++
     const limit = Math.max(36, amount * 1.5)
     const hinge = f.hinge ?? { min: Math.max(-180, f.angle - limit), max: Math.min(180, f.angle + limit) }
@@ -242,7 +242,13 @@ export function animateBody(d, plan, kind, speed) {
   const clips = d.clips?.slice() ?? []
   if (!channels.size) return { ...d, folds, clips }
   for (const [state, name, length, cycle] of [
-    ['idle', 'Breathe', 2.3, [0, 1, 0, -1]],
+    [
+      'idle',
+      { happy: 'Cheer', dancing: 'Dance', waving: 'Wave' }[plan.performance] ?? 'Breathe',
+      plan.performance ? 1.35 : 2.3,
+      plan.performance ? [0, 1, -0.35, 1, 0, -1, 0.35, -1] : [0, 1, 0, -1],
+    ],
+    ...(plan.flying ? [['fly', 'Flap', 0.64, [0, 1, 0, -0.8]]] : []),
     ['walk', kind === 'dog' ? 'Trot' : 'Walk', kind === 'dog' ? 0.62 : 0.86, [1, 0, -1, 0]],
     ['jump', 'Jump', 0.32, [-0.65, 1]],
     ['fall', 'Fall', 0.45, [0.7, -0.45]],
@@ -253,13 +259,28 @@ export function animateBody(d, plan, kind, speed) {
     const frames = cycle.map((value, n) =>
       folds.map((f, i) => {
         if (!channels.has(i) || existing.some((c) => c.frames.some((row) => row[i] != null))) return null
-        const { role, swing, phase } = channels.get(i)
+        const { role, swing, phase, lift } = channels.get(i)
         let delta = value * phase
         if (state === 'swing') {
           const side = plan.parts['right hand'] ? 'right' : 'left'
           if (!role.includes(side) || !/shoulder|elbow|wrist/.test(role)) return null
           // The shoulder leads the wrist through the downswing.
           delta = role.includes('shoulder') ? value : [0, -0.45, -1.25, 0.65, 1.45, 0][n]
+        } else if (state === 'fly') {
+          delta = /wing|limb|shoulder|elbow/.test(role) ? value * lift * Math.sign(swing) * 1.4 : 0.25 * value
+        } else if (state === 'idle' && plan.performance) {
+          const hand = /shoulder|elbow|wrist|wing|limb/.test(role)
+          if (/hip|ankle|knee/.test(role)) delta = 0
+          else if (plan.performance === 'waving') {
+            delta =
+              hand && !role.includes('left')
+                ? role.includes('shoulder')
+                  ? 0.95
+                  : 0.85 * value
+                : 0.13 * value
+          } else if (plan.performance === 'dancing') {
+            delta = hand ? 1.3 * phase * value : 0.65 * cycle[(n + 1) % cycle.length]
+          } else delta = hand ? Math.abs(value) * 1.4 : 0.68 * value
         } else if (state === 'idle') {
           // Breathe above the hips. Keep weight-bearing joints at the authored rest angle.
           delta = /hip|knee|ankle/.test(role)
@@ -278,7 +299,7 @@ export function animateBody(d, plan, kind, speed) {
         name,
         state,
         duration: +(length / speed).toFixed(3),
-        loop: ['idle', 'walk'].includes(state),
+        loop: ['idle', 'walk', 'fly'].includes(state),
         frames,
         ease: 'smooth',
         generated: true,

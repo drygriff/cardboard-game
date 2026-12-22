@@ -11,7 +11,7 @@ export function snapshot(item) {
   const { id, body, bodies, held, running, pilot, clip, ragdoll, carrying, state, swing, creature } = item
   const extra = []
   for (let i = 1; i < bodies.length; i++) extra.push(pose(bodies[i]))
-  return [
+  const row = [
     id,
     ...pose(body),
     held || '',
@@ -27,6 +27,8 @@ export function snapshot(item) {
     creature?.guide ?? '',
     creature?.target ? [creature.target.x, creature.target.z] : null,
   ]
+  if (item.flash) row.push([...item.flash])
+  return row
 }
 
 // Reuse the destination on every frame. Body poses stay in the input row.
@@ -42,6 +44,7 @@ export function readState(row, out) {
   out.behaviour = row[18]
   out.guide = row[19]
   out.target = row[20]
+  out.flash = row[21]
   return row[10]
 }
 
@@ -59,9 +62,16 @@ export function frameIds(rows) {
   const ids = new Set()
   const item = {}
   for (const row of rows) {
-    if (!Array.isArray(row) || row.length !== 21) throw Error('Invalid snapshot.')
+    if (!Array.isArray(row) || (row.length !== 21 && row.length !== 22)) throw Error('Invalid snapshot.')
     const extra = readState(row, item)
     if (
+      (row.length === 22 &&
+        (!Array.isArray(item.flash) ||
+          item.flash.length !== 5 ||
+          !['pop', 'jump', 'travel', 'note'].includes(item.flash[0]) ||
+          !coords(item.flash.slice(1), 4) ||
+          item.flash[4] < 0 ||
+          item.flash[4] > 0.5)) ||
       !Number.isSafeInteger(row[0]) ||
       ids.has(row[0]) ||
       !validPose(row, 1) ||

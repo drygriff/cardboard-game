@@ -1,3 +1,5 @@
+import { TableEffects, setupVisuals } from './visuals.js'
+import { switchable } from './labels.js'
 import { readState } from './snapshot.js'
 import { prefs, sensitivity } from './settings.js'
 import * as T from 'three'
@@ -63,6 +65,7 @@ export class View {
   constructor(el) {
     this.canvas = el
     this.scene = new T.Scene()
+    this.effects = new TableEffects(this.scene)
     this.renderer = new T.WebGLRenderer({
       canvas: el,
       antialias: true,
@@ -155,10 +158,18 @@ export class View {
         this.scene.add(mesh, spot)
         return { mesh, spot, size: g.size }
       })
-      this.entries.set(id, { id, d, source, model: m, parts, powered: m.joints.some((j) => j.hinge.powered) })
+      const hasMotor = m.joints.some((j) => j.hinge.powered)
+      const design = { id, d, source, model: m, parts, hasMotor, powered: hasMotor || switchable(d) }
+      setupVisuals(design, this.scene)
+      this.entries.set(id, design)
     }
     for (const [id, e] of this.entries)
       if (!keep.has(id)) {
+        for (const { sprite } of e.effects)
+          if (sprite) {
+            this.scene.remove(sprite)
+            sprite.material.dispose()
+          }
         if (e.marker) {
           this.scene.remove(e.marker)
           e.marker.dots.dispose()
@@ -182,7 +193,9 @@ export class View {
     for (const row of rows) {
       const e = this.entries.get(row[0])
       if (!e) continue
+      const previous = e.running
       const extra = readState(row, e)
+      if (previous !== e.running) this.dirty = true
       for (const [index, entry] of e.parts.entries()) {
         const pose = index ? extra[index - 1] : row
         const start = index ? 0 : 1
@@ -227,10 +240,13 @@ export class View {
         else if (rim) tint = rim === this.focus ? 0x673b00 : 0x094635
         else if (selected === id && selectedPart === mesh.userData.part) tint = 0x48270b
         else if (hover === id && this.hitPart === mesh.userData.part) tint = 0x261a09
-        if (e.tint !== tint) {
+        const lit = !!(design.running && e.glow)
+        if (e.tint !== tint || e.lit !== lit) {
+          e.lit = lit
           e.tint = tint
           highlight(e, edge)
           mesh.material[0].emissive.setHex(tint)
+          if (lit) mesh.material[0].emissive.add(e.glow)
           this.dirty = true
         }
         if (!this.dirty) continue
@@ -249,6 +265,7 @@ export class View {
         this.dirty = true
       }
     }
+    if (this.effects.draw(this.entries.values())) this.dirty = true
     if (this.dirty) {
       this.renderer.render(this.scene, this.camera)
       this.dirty = false

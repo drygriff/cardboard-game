@@ -1,3 +1,4 @@
+import { chime, applyEffects, arm, connectedParts, setupEffects } from './effects.js'
 import { snapshot, pose, coords } from './snapshot.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -16,8 +17,8 @@ import {
   useItem,
 } from './play.js'
 import { clearContacts, unstick } from './recovery.js'
-import { wrapYaw } from './steering.js'
-import { behaviours, tag } from './labels.js'
+import { social, wrapYaw } from './steering.js'
+import { behaviours, tag, switchable } from './labels.js'
 import { withIdle, driveMotors, startMotion } from './motion.js'
 import {
   followGrip,
@@ -40,6 +41,19 @@ const vec = (v) => new Vector3(v.x, v.y, v.z)
 const zero = { x: 0, y: 0, z: 0 }
 const check = (ok, reason = 'Invalid action.') => {
   if (!ok) throw Error(reason)
+}
+function surface(collider, settings, round = false) {
+  const { bouncy, slippery, heavy, lightweight } = settings
+  collider
+    .setDensity((round ? 0.6 : 1.2) * (heavy?.mass ?? 1) * (lightweight?.mass ?? 1))
+    .setFriction(slippery?.friction ?? (round ? 0.56 : 0.72))
+    .setRestitution(bouncy?.bounce ?? (round ? 0.72 : 0.12))
+  if (bouncy) collider.setRestitutionCombineRule(R.CoefficientCombineRule.Max)
+  if (slippery)
+    collider.setFrictionCombineRule(
+      slippery.friction > 0.8 ? R.CoefficientCombineRule.Max : R.CoefficientCombineRule.Min,
+    )
+  return collider
 }
 export class Table {
   constructor(random = Math.random) {
@@ -108,10 +122,12 @@ export class Table {
       y = Math.min(12, y)
     }
     const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
+    const parts = connectedParts(d, model)
     const bodies = [],
       motors = []
     try {
-      for (const g of groups) {
+      for (const [index, g] of groups.entries()) {
+        const { settings } = parts[index]
         const point = g.position
           .clone()
           .applyQuaternion(rotation)
@@ -121,6 +137,7 @@ export class Table {
             .setTranslation(...point.toArray())
             .setRotation(rotation.clone().multiply(g.rotation))
             .setAngularDamping(1.08)
+            .setGravityScale(settings.floating?.gravity ?? 1)
             .setLinearDamping(0.22)
             .setCcdEnabled(true),
         )
@@ -130,10 +147,7 @@ export class Table {
         const sides = g.size.toArray()
         if (groups.length === 1 && tag(d, 'ball') && Math.min(...sides) > 0.75 * Math.max(...sides)) {
           const r = sides.reduce((a, b) => a + b) / 6
-          this.world.createCollider(
-            R.ColliderDesc.ball(r).setDensity(0.6).setFriction(0.56).setRestitution(0.72),
-            body,
-          )
+          this.world.createCollider(surface(R.ColliderDesc.ball(r), settings, true), body)
           continue
         }
         for (const { parts, xyz, normal } of g.panels)
@@ -148,8 +162,7 @@ export class Table {
                     .toArray(),
                 )
             const collider = R.ColliderDesc.convexHull(new Float32Array(vertices))
-            if (collider)
-              this.world.createCollider(collider.setDensity(1.2).setFriction(0.72).setRestitution(0.12), body)
+            if (collider) this.world.createCollider(surface(collider, settings), body)
           }
         check(body.numColliders() > 0, 'This shape is too thin. Try a wider cut.')
       }
@@ -184,7 +197,18 @@ export class Table {
     if (rest) for (const body of bodies) body.sleep()
     if (replaces) this.remove(replaces)
     const id = ++this.serial
-    const item = { id, d, source, model, size, body: bodies[0], bodies, motors, running: !!motors.length }
+    const item = {
+      id,
+      d,
+      source,
+      model,
+      size,
+      body: bodies[0],
+      bodies,
+      motors,
+      running: !!motors.length || switchable(d),
+    }
+    setupEffects(item, parts)
     setupCreature(item, yaw)
     if (item.creature) {
       item.creature.members = new Set([...item.creature.chain.keys()].map((i) => bodies[i].handle))
@@ -230,7 +254,8 @@ export class Table {
       else noticeDrop(this, hand.item, hand.body)
     }
   }
-  noteThrow(item, body) {
+  noteThrow(item, body, carrier) {
+    arm(item, body, carrier)
     this.thrown = { item, body, serial: ++this.throwSerial, age: 0 }
     const c = item.creature
     if (c) {
@@ -354,6 +379,7 @@ export class Table {
       shot.creature.yaw = wrapYaw(shot.creature.yaw + Math.atan2(-facing.x, -facing.z))
       this.noteThrow(shot, shot.bodies[shot.creature.root])
     }
+    if (!shot.creature) arm(shot, shot.body, hand?.carrier ?? item)
     item.cooldown = t.cooldown
   }
   act(user, m) {
@@ -430,7 +456,7 @@ export class Table {
         check(unstick(this, item), 'Make some room on the table first.')
       } else if (m.type === 'behaviour') {
         check(behaviours.includes(m.mode))
-        if (m.mode === 'off') cancelPlay(this, item)
+        if (m.mode === 'off' || social(m.mode)) cancelPlay(this, item)
         c.behaviour = m.mode
         c.roam = c.depart = null
         c.timer = 0.1
@@ -469,8 +495,13 @@ export class Table {
       }
       check(coords(m.move, 2) && Number.isFinite(m.yaw) && Math.abs(m.yaw) <= Math.PI + 0.001)
       check(m.pitch === undefined || (Number.isFinite(m.pitch) && Math.abs(m.pitch) <= maxLookPitch))
+      check(m.climb === undefined || (Number.isFinite(m.climb) && Math.abs(m.climb) <= 1))
+      check(m.brake === undefined || typeof m.brake === 'boolean')
       item.creature.move = m.move
-      item.creature.yaw = m.yaw
+      if (item.creature.car) item.creature.lookOffset = wrapYaw(m.yaw - item.creature.yaw)
+      else item.creature.yaw = m.yaw
+      item.creature.climb = m.climb ?? 0
+      item.creature.brake = m.brake === true
       if (m.pitch !== undefined) item.creature.pitch = m.pitch
       item.creature.jump ||= m.jump === true
       return
@@ -495,6 +526,7 @@ export class Table {
     )
       cancelPlay(this, holder)
     check(!item.held || item.held === user, 'Someone is holding this object.')
+    if (m.type === 'note') return chime(item)
     if (m.type === 'fire') {
       check(!item.pilot || item.pilot === user)
       return this.launch(item)
@@ -527,7 +559,7 @@ export class Table {
       this.deleted.set(user, history)
       return this.remove(id)
     }
-    if (m.type === 'power' && item.motors.length) {
+    if (m.type === 'power' && (item.motors.length || switchable(item.d))) {
       item.running = !item.running
       for (const { joint } of item.motors) joint.setMotorMaxForce(item.running ? 100 : 0)
       for (const b of item.bodies) b.wakeUp()
@@ -597,7 +629,7 @@ export class Table {
     for (const item of this.items.values()) {
       if (item.cooldown > 0) item.cooldown -= dt
       play(this, item, dt)
-      const state = moveCreature(item, dt, this.thrown)
+      const state = moveCreature(item, dt, this)
       const run = item.running && !item.ragdoll
       if (!run) item.state = state
       if (run) {
@@ -653,6 +685,7 @@ export class Table {
       } else vel.y += 14 / 60
       body.setLinvel(vel, true)
     }
+    applyEffects(this, dt)
     if (this.carriers.size) this.world.step(this.events, this.hooks)
     else this.world.step()
     for (const item of this.items.values()) {

@@ -1,3 +1,4 @@
+import { sound } from './audio.js'
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { Pilot } from './pilot.js'
 import { tag, enabledBehaviour } from './labels.js'
@@ -31,25 +32,7 @@ let requested,
   revision = -1,
   waiting = false
 const touches = new Map()
-let pinch, audio
-function sound(n = 350) {
-  if (prefs.muted || !prefs.volume || !window.AudioContext) return
-  try {
-    audio ??= new AudioContext()
-    if (audio.state === 'suspended') audio.resume()
-    const osc = audio.createOscillator(),
-      gain = audio.createGain(),
-      t = audio.currentTime
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(n, t)
-    osc.frequency.exponentialRampToValueAtTime(n * 0.48, t + 0.105)
-    gain.gain.setValueAtTime(0.097 * sensitivity('volume'), t)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
-    osc.connect(gain).connect(audio.destination)
-    osc.start()
-    osc.stop(t + 0.15)
-  } catch {}
-}
+let pinch
 const status = (item, part) =>
   [item.parts[part]?.pin, item.running, item.pilot, item.ragdoll, item.clip, item.behaviour, item.guide].join(
     '/',
@@ -107,6 +90,7 @@ function select(id, part = 0) {
   $('#inhabit').textContent = item.pilot ? 'Occupied' : 'Inhabit'
   $('#ragdoll').textContent = item.ragdoll ? 'Stand up' : 'Ragdoll'
   $('#shoot').hidden = !tag(item.d, 'launcher')
+  $('#playNote').hidden = !tag(item.d, 'musical')
   const clips = $('#currentClip')
   clips.hidden = !item.d.clips?.length || !item.powered
   clips.replaceChildren(
@@ -119,7 +103,13 @@ function select(id, part = 0) {
     clips.blur()
   }
   $('#power').hidden = !item.powered
-  $('#power').textContent = item.running ? 'Stop motor' : 'Start motor'
+  $('#power').textContent = item.hasMotor
+    ? item.running
+      ? 'Stop motor'
+      : 'Start motor'
+    : item.running
+      ? 'Switch off'
+      : 'Switch on'
 }
 function setTool(t) {
   tool = t
@@ -203,7 +193,7 @@ function act(type, id = selected, part = selectedPart) {
   send({ type, id, part })
   if (type === 'delete') select()
   if (!guest) syncTable()
-  sound(type === 'delete' ? 198 : 460)
+  if (type !== 'note') sound(type === 'delete' ? 198 : 460)
 }
 function syncTable() {
   if (revision !== table.revision) {
@@ -248,6 +238,10 @@ function down(e) {
     // Keep the creature selected until we know this is a drag rather than a tap.
     const suggest = guiding && id !== guiding
     if (!suggest) select(id, part)
+    if (!guiding && tag(view.entries.get(id).d, 'musical')) {
+      send({ type: 'note', id })
+      if (o.pin) return
+    }
     if (o.pin && !suggest) {
       toast('Pinned. Use Pin to release it.')
       return
@@ -439,7 +433,7 @@ function bind() {
     if (!b) return
     if (b.dataset.tool) setTool(b.dataset.tool)
     if (b.dataset.act) act(b.dataset.act)
-    if (b.id !== 'sound') sound(480)
+    if (b.id !== 'sound' && !b.hasAttribute('data-listen') && b.dataset.act !== 'note') sound(480)
   })
   $('#restore').onclick = () => send({ type: 'restore' })
   document.addEventListener('keyup', (e) => {
@@ -496,7 +490,7 @@ function bind() {
       else rescueList()
     }
     if (key === 'r') act('ragdoll')
-    if (key === 'x') act('fire')
+    if (key === 'x') act(!$('#playNote').hidden && $('#shoot').hidden ? 'note' : 'fire')
   })
   $('#browse').onclick = () => {
     release()
@@ -539,13 +533,15 @@ function help() {
  <p>Drag empty space or right drag to orbit. Scroll to zoom. Shift + drag empty space to pan. On touchscreens, pinch and slide with two fingers.</p>
  <p>Press L to open Library. Click a design to place a copy or drag it to a spot on the table. The pencil opens the pattern for editing.</p>
  <p>Click to select. Double-click an object to edit its pattern. In the editor, start with <b>Keep inside</b> to cut out a silhouette. Use <b>Cut away</b> for holes. In <b>Fold</b>, Shift-click joints to select several. Drag the flap or the coloured hinge stops. Toggle Hinge or Power directly below the model.</p>
- <p>In <b>Describe</b>, try “a fast dog”, “static person” or “handheld cannon”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
+ <p>Open the <b>Idea book</b> in Describe. Try “shy cat”, “waving robot” or “cannon that shoots fireballs”. Creases are optional. Adjust parts to correct the guesses. The Advanced menu opens Animate and Labels.</p>
+ <p>Inhabit the <b>Luna moth</b> and hold Space to rise or Shift to descend. In the <b>Redline racer</b>, use W/S for throttle and reverse, A/D to steer and Space to brake.</p>
+ <p>Pin a Jump pad and drop something on it. Place both Sun and Moon portals to link them. Press P to toggle a selected effect. Tap a musical toy to play, or pick it up and press F.</p>
  <p>With AI on, hold a small item beside a creature to get its attention. Drop it there and the creature may pick it up. People try tools and aim throws at targets. Dogs chase thrown items.</p>
  <p>Choose <b>Guide</b> to lead a creature, even with AI off. Click the table to leave a gold marker until it arrives, or click an object to let the creature try it on its own. Either click ends guiding. Esc cancels. Unstick (U) moves a creature to a clear spot. If you can’t reach it, open Settings → Unstick a creature.</p>
  <p>Press <b>I</b> to inhabit a creature or leave it. Move with WASD, jump with Space, and toggle ragdoll with R. Right-drag or drag empty space to look in third person. Press <b>V</b> for first person and move the mouse freely. Tab frees the cursor. Click the scene to resume. On touchscreens, drag empty space to look in either view.</p>
  <p>With an empty hand, <b>drag a nearby piece</b> to move it. Point with the cursor or first-person ring. Blue outlines mark parts you can drag, like the cottage door. Pull down and left from outside to open it, then reverse to close. Let go anywhere along the swing.</p>
  <p>Gold marks the main choice and mint shows other options. While inhabiting, left-click an outlined item to pick it up. Click to swing or fire. With a ball, click an outlined target to aim or click elsewhere for a free throw. <b>G</b> picks up or drops, <b>F</b> uses the item with automatic aim, and <b>Shift + F</b> throws freely. On the table, X fires a selected Launcher.</p>
- <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors on the selected design</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
+ <dl><dt>1 – 5</dt><dd>Choose a tool</dd><dt>C / E / L</dt><dd>Create / edit selected / library</dd><dt>2–5 on grab</dt><dd>Pin, copy, edit or delete the grabbed piece</dd><dt>Ctrl/Cmd Z</dt><dd>Undo your last deletion</dd><dt>P</dt><dd>Toggle motors and effects</dd><dt>F / Del</dt><dd>Pin / delete</dd><dt>H</dt><dd>Reset camera</dd><dt>Esc</dt><dd>Cancel or close</dd></dl>`,
   )
 }
 function rescueList() {
@@ -843,6 +839,14 @@ function frame() {
     }
   }
   if (!editor.open) {
+    for (const item of view.entries.values()) {
+      const age = item.flash?.[0] === 'note' ? item.flash[4] : undefined
+      if (age != null && (item.lastNote == null || age < item.lastNote)) {
+        const note = tag(item.d, 'musical')
+        if (note) sound(0, note)
+      }
+      item.lastNote = age
+    }
     if (pilot.item) view.draw(null, null, 0, interactions, null, pilot.grip)
     else if (guiding && guidePointer) view.draw(selected, hover, selectedPart, interactions, guidePointer)
     else view.draw(selected, hover, selectedPart)

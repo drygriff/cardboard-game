@@ -2,9 +2,9 @@ import { hingeFor } from './hinges.js'
 import { Matrix4 } from 'three'
 import { rig } from './assembly.js'
 import { compile, validate, pack, unpack, clamp, sheet, cut, minPanelArea } from './pattern.js'
-import { tag, newLabel } from './labels.js'
+import { tag, newLabel, pigmentOf, pigments, personalities } from './labels.js'
 import { interpret } from './vocabulary.js'
-import { defaultPayload, markProjectile, setPayload } from './payload.js'
+import { pellet, defaultPayload, markProjectile, setPayload } from './payload.js'
 import { graph, findPanel, pointLabel, toolPoints, targetPoint, suggestCreases } from './features.js'
 import { anatomy, animateBody } from './anatomy.js'
 import { atFullSize } from './examples.js'
@@ -33,6 +33,34 @@ function upright(d) {
   )
   return { ...d, stand: true, layout }
 }
+// Colour is an editable undercoat. Existing strokes and filled artwork
+// stay above it. Respect the ink budget even for a very intricate cut.
+function tint(d, traits) {
+  const colour = pigments[pigmentOf(traits)]
+  if (!colour) return d.ink
+  const ink = d.ink.filter((s) => !s.undercoat)
+  const coats = d.paper.map(([ring], piece) => ({
+    c: colour,
+    w: 0,
+    p: ring,
+    pieces: [piece],
+    undercoat: true,
+  }))
+  const next = [...coats, ...ink]
+  return next.length <= 240 && next.reduce((sum, s) => sum + s.p.length, 0) <= 3600 ? next : d.ink
+}
+
+// A player's named save or linked cut always wins. For a recognized
+// unsaved payload, apply the recipe once to a small ordinary cutout.
+function makeShot(name) {
+  if (!name) return pellet()
+  const spec = interpret(name)
+  if (spec.words.includes('launcher') || (!spec.words.length && !pigmentOf(spec.traits))) return pellet()
+  const shape = ['person', 'dog'].includes(spec.kind) ? examplesForDescription(spec.kind) : pellet()
+  const shot = describe({ ...shape, name: name.slice(0, 36), scale: Math.min(shape.scale, 0.46) }, name)
+  if (!tag(shot, 'projectile')) shot.labels.push(newLabel('projectile', 0))
+  return shot
+}
 function prepare(d, spec, options) {
   const traits = spec.traits
   const scale = traits.includes('tiny')
@@ -43,6 +71,7 @@ function prepare(d, spec, options) {
   let next = {
     ...d,
     scale,
+    ink: tint(d, traits),
     name:
       d.name === 'Untitled' || d.name === d.description?.text.slice(0, 36) ? spec.text.slice(0, 36) : d.name,
     labels: (d.labels ?? []).filter((t) => !t.generated),
@@ -65,7 +94,11 @@ function prepare(d, spec, options) {
   }
   const model = compile(next)
   const before = next
-  if (!next.stand && ['person', 'dog', 'gun', 'launcher', 'tool', 'creature'].includes(spec.kind)) {
+  if (
+    !next.stand &&
+    !(spec.kind === 'creature' && (spec.words.includes('drivable') || spec.words.includes('flying'))) &&
+    ['person', 'dog', 'gun', 'launcher', 'tool', 'creature'].includes(spec.kind)
+  ) {
     const { size } = graph(model)
     if (size.y < 0.18 * Math.max(size.x, size.z)) next = upright(next)
   }
@@ -102,6 +135,12 @@ export function describe(d, text, saved = [], options = {}) {
     skipped = false
   if (creature) {
     plan = anatomy(g, next, kind, marks)
+    plan.flying = words.includes('flying')
+    plan.performance = traits.find((t) => ['dancing', 'waving', 'happy'].includes(t))
+    if (plan.flying && kind === 'creature')
+      for (const [i, role] of plan.roles) {
+        if (!next.folds[i].manualRole && !['neck', 'tail', 'fixed'].includes(role)) plan.roles.set(i, 'wing')
+      }
     if (!traits.includes('still')) {
       const animated = animateBody(next, plan, kind, rate)
       // A closed rigid shell can have valid creases that cannot become
@@ -168,18 +207,29 @@ export function describe(d, text, saved = [], options = {}) {
     t.generated = true
     if (word === 'creature') {
       Object.assign(t, pointLabel(g, model, plan.head, plan.forward), {
-        speed: (kind === 'dog' ? 4 : t.speed) * rate,
+        speed:
+          (words.includes('drivable') ? 6 : words.includes('flying') ? 4.5 : kind === 'dog' ? 4 : t.speed) *
+          rate,
         jump: traits.includes('jumping') ? 8 : t.jump,
         ik: true,
         parts: plan.parts,
         profile: kind,
       })
     }
+    if (word === 'creature') {
+      const mood = traits.find((v) => Object.hasOwn(personalities, v))
+      if (mood) t.nature = personalities[mood]
+    }
+    if (word === 'spinner') t.speed = Math.round(t.speed * rate)
+    if (word === 'flying') t.lift *= rate
+    if (word === 'returning') t.speed *= rate
     if (tools[word]) Object.assign(t, tools[word])
     if (word === 'launcher') {
       Object.assign(
         t,
-        options.ammo ? { ammo: options.ammo } : defaultPayload(next, t.piece, m, saved, spec.payload),
+        options.ammo
+          ? { ammo: options.ammo }
+          : defaultPayload(next, t.piece, m, saved, spec.payload, makeShot),
       )
       if (traits.includes('automatic')) t.cooldown = 0.2
       t.speed = clamp(9 * rate, 1, 25)
@@ -189,7 +239,7 @@ export function describe(d, text, saved = [], options = {}) {
       if (word === 'launcher' && !existing.ammo && existing.ammoPiece == null)
         next.labels[next.labels.indexOf(existing)] = {
           ...existing,
-          ...defaultPayload(next, existing.piece, m, saved, spec.payload),
+          ...defaultPayload(next, existing.piece, m, saved, spec.payload, makeShot),
         }
       if (word === 'creature')
         next.labels[next.labels.indexOf(existing)] = {

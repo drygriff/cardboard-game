@@ -93,7 +93,7 @@ test('malformed imports leave the whole selection untouched', () => {
 })
 test('all starter objects use table designs and creature examples fit the cottage scale', () => {
   const starters = builtins().map((e) => e.design)
-  assert.equal(starters.length, 14)
+  assert.ok(starters.length >= 14)
   for (const [d] of examples()) assert.ok(starters.some((a) => json(a) === json(d)))
   const [cottage, person] = starters
   assert.equal(cottage.scale, 1)
@@ -110,6 +110,8 @@ test('all starter objects use table designs and creature examples fit the cottag
 })
 test('search and placement share template answers without reinterpreting personal saves', () => {
   const starters = builtins()
+  assert.ok(matching(starters, 'car', 'builtins').some((entry) => entry.design.name === 'Redline racer'))
+  assert.ok(matching(starters, 'trampoline', 'builtins').some((entry) => entry.design.name === 'Jump pad'))
   const [pal] = matching(starters, ' PERSON ', 'builtins')
   assert.equal(pal.design.name, 'Paper pal')
   const original = structuredClone(pal.design)

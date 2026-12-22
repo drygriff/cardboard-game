@@ -9,6 +9,7 @@ export const triggers = {
   manual: 'Manual',
   idle: 'Idle',
   walk: 'Walking',
+  fly: 'Flying',
   jump: 'Jumping',
   fall: 'Falling',
   swing: 'Swing',

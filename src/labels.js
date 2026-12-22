@@ -1,11 +1,46 @@
+import { voices, noteFor } from './notes.js'
 // Saved capabilities. A noun can resolve to several of these in Describe,
 // or to its primary capability when added by hand in Labels.
-export const behaviours = ['wander', 'chase', 'off']
-export const enabledBehaviour = (t) => (t.profile === 'dog' ? 'chase' : 'wander')
+const setting = (label, min, max, step = 0.1) => ({ label, min, max, step })
+const powerField = setting('Power', 1, 30, 0.5)
+const rangeField = setting('Range', 0.5, 9)
+const force = (power, range, hint) => ({
+  defaults: { power, range },
+  fields: { power: powerField, range: rangeField },
+  switchable: true,
+  hint,
+})
+export const pigments = {
+  red: '#e74538',
+  orange: '#fc8331',
+  yellow: '#ffce3c',
+  green: '#42b56d',
+  blue: '#3695eb',
+  purple: '#a269df',
+  pink: '#fe77ae',
+  white: '#fff6dc',
+  black: '#2f2431',
+  brown: '#945630',
+  cyan: '#32ded7',
+  turquoise: '#23b8a5',
+  gray: '#96969f',
+  gold: '#f9b82d',
+  silver: '#c8d4df',
+  lime: '#abe633',
+  teal: '#0b978d',
+}
+export const pigmentOf = (traits) => traits?.find((word) => Object.hasOwn(pigments, word))
+export const personalities = { friendly: 'follow', shy: 'flee', playful: 'chase' }
+export const aiModes = { wander: 'Explore', chase: 'Fetch', follow: 'Follow', flee: 'Shy' }
+export const behaviours = [...Object.keys(aiModes), 'off']
+export const enabledBehaviour = (t) =>
+  t.behaviour && t.behaviour !== 'off'
+    ? t.behaviour
+    : (t.nature ?? (t.profile === 'dog' ? 'chase' : 'wander'))
 export const defaultBehaviour = (t, d) =>
   t.behaviour ?? (d.description?.traits?.includes('still') ? 'off' : enabledBehaviour(t))
 export const tag = (d, word) => d.labels?.find((t) => t.word === word)
-export const maxLabels = 24
+export const maxLabels = 32
 export const matchLength = 32
 export const pointLimit = 12
 export const directionFields = {
@@ -50,11 +85,97 @@ export const labels = {
     hint: 'Throwables can aim here. Pick a point on the model to move the target.',
   },
   projectile: { defaults: {}, hint: 'Save to use as a payload.' },
+  musical: {
+    defaults: { pitch: 60, voice: 'bell' },
+    fields: { pitch: setting('Note (MIDI)', 36, 84, 1) },
+    hint: 'Tap it on the table to play, or pick it up with G and play with F.',
+  },
+  flying: {
+    defaults: { lift: 4 },
+    fields: { lift: setting('Climb speed', 1, 9) },
+    requires: 'creature',
+    hint: 'Inhabit to fly. Hold Space to rise or Shift to descend.',
+  },
+  drivable: {
+    defaults: {},
+    requires: 'creature',
+    hint: 'Inhabit to drive. W/S for throttle, A/D to steer, Space to brake.',
+  },
+  returning: {
+    defaults: { speed: 9 },
+    fields: { speed: setting('Return speed', 2, 18) },
+    hint: 'Throw it with F or fling it by hand. It curves back to the thrower.',
+  },
+  explosive: {
+    defaults: { power: 8, range: 3 },
+    fields: { power: powerField, range: rangeField },
+    hint: 'Throw or fire it for a burst that pushes nearby cardboard away.',
+  },
+  spring: {
+    defaults: { power: 8 },
+    fields: { power: setting('Launch speed', 2, 15, 0.5) },
+    switchable: true,
+    hint: 'Drop something onto this pad to bounce it up. Pin the pad to keep it in place.',
+  },
+  wind: force(12, 2, 'Lifts loose objects in a column above it. Pin it to make an updraft.'),
+  magnet: force(9, 4, 'Pulls nearby loose objects toward it. Pin it or drag it around.'),
+  repulsor: force(9, 4, 'Pushes nearby loose objects away. Pin it to make a barrier.'),
+  portal: {
+    defaults: { match: '' },
+    switchable: true,
+    hint: 'Place two with the same link. Drop or walk through one to travel to the other.',
+  },
+  spinner: {
+    defaults: { speed: 160 },
+    fields: { speed: setting('Degrees per second', -720, 720, 5) },
+    switchable: true,
+    hint: 'Spins around the vertical axis. Use a negative speed to reverse.',
+  },
+  glowing: {
+    defaults: { brightness: 1 },
+    fields: { brightness: setting('Brightness', 0.1, 3) },
+    switchable: true,
+    hint: 'Glows on the table using its first ink colour.',
+  },
+  trail: {
+    defaults: { duration: 0.7 },
+    fields: { duration: setting('Trail seconds', 0.1, 2.5) },
+    switchable: true,
+    hint: 'Leaves a fading trail of colour as it moves.',
+  },
+  bouncy: {
+    defaults: { bounce: 0.92 },
+    fields: { bounce: setting('Bounce', 0, 1, 0.05) },
+    hint: 'Rebounds from the mat and other cardboard.',
+  },
+  slippery: {
+    defaults: { friction: 0.03 },
+    fields: { friction: setting('Friction', 0, 2, 0.01) },
+    hint: 'Slides across the mat. Turn friction up for more grip.',
+  },
+  heavy: {
+    defaults: { mass: 5 },
+    fields: { mass: setting('Mass multiplier', 1, 15, 0.25) },
+    hint: 'Adds weight to push light objects aside.',
+  },
+  lightweight: {
+    defaults: { mass: 0.25 },
+    fields: { mass: setting('Mass multiplier', 0.1, 1, 0.05) },
+    hint: 'Moves easily when hit by heavier objects.',
+  },
+  floating: {
+    defaults: { gravity: 0 },
+    fields: { gravity: setting('Gravity', 0, 1, 0.05) },
+    hint: 'Stays aloft. Raise gravity toward 1 for a slow fall.',
+  },
 }
+
+export const switchable = (d) => d.labels?.some((t) => labels[t.word]?.switchable) ?? false
 
 export function newLabel(word, piece, recipe) {
   const t = { word, piece, ...structuredClone(labels[word].defaults) }
-  if ('match' in t) t.match = recipe?.match ?? ''
+  if (word === 'musical' && recipe) Object.assign(t, noteFor(recipe))
+  if ('match' in t) t.match = word === 'portal' ? (pigmentOf(recipe?.traits) ?? '') : (recipe?.match ?? '')
   if (word === 'creature' && ['dog', 'person'].includes(recipe?.kind)) t.profile = recipe.kind
   return t
 }
@@ -93,8 +214,15 @@ export function validateLabels(d, check, validateAmmo, point) {
     if (def.fields) check(validFields(t, def.fields), 'Check ' + t.word + ' settings.')
     if (t.word === 'creature')
       check(
-        (t.behaviour == null || behaviours.includes(t.behaviour)) && typeof t.ik === 'boolean',
+        (t.behaviour == null || behaviours.includes(t.behaviour)) &&
+          (t.nature == null || Object.hasOwn(aiModes, t.nature)) &&
+          typeof t.ik === 'boolean',
         'Check creature settings.',
+      )
+    if (t.word === 'musical')
+      check(
+        typeof t.voice === 'string' && Object.hasOwn(voices, t.voice) && Number.isInteger(t.pitch),
+        'Check note and instrument.',
       )
     if (t.word === 'launcher') {
       check(

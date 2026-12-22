@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { $, icon, toast } from './icons.js'
 import { escapeText as esc } from './controls.js'
-import { tag, labels, defaultBehaviour } from './labels.js'
+import { ideas, matches } from './ideas.js'
+import { tag, labels, aiModes, pigments, defaultBehaviour } from './labels.js'
 import { labelMark } from './labels-ui.js'
 import { compile } from './pattern.js'
 import { interior } from './assembly.js'
@@ -17,11 +18,29 @@ import { anchorAt, worldPoint, pointLabel, suggestCreases } from './features.js'
 export const describeUI = `<section id="description" hidden>
 <label for="answer">What is it?</label>
 <input type="text" id="answer" maxlength="120" autocomplete="off" placeholder="A fast dog…">
+<div id="wordHints" class="wordChips" hidden></div>
 <button id="applyWords" class="primary">Bring to life ${icon('arrow')}</button>
 <div id="answerResult"></div>
+<details id="wordBook">
+<summary>${icon('library')} Idea book ${icon('down')}</summary>
+<div>
+  <select aria-label="Browse ideas" id="ideaGroup" class="propsSelect">${Object.keys(ideas)
+    .map((k) => '<option>' + esc(k) + '</option>')
+    .join('')}</select>
+  <div id="phrases" class="wordChips"></div>
+  <strong>Add a detail</strong>
+  <div class="wordChips">${['fast', 'tiny', 'huge', 'friendly', 'shy', 'waving', 'dancing', 'glowing', 'bouncy', 'flying'].map((word) => '<button class="plain" data-add="' + word + '">' + icon('plus') + word + '</button>').join('')}</div>
+  <div id="paintWords">${Object.entries(pigments)
+    .map(
+      ([name, c]) =>
+        `<button class="plain" data-add="${name}" style="background:${c}" title="${name}" aria-label="Add ${name}"></button>`,
+    )
+    .join('')}</div>
+  <p>Try a phrase, then add details. Colour goes under your ink. Undo brings back the previous version.</p>
+</div>
+</details>
 <button class="plain" id="testDetection">${icon('test')} Test detection</button>
 </section>`
-const exampleWords = ['Person', 'Fast dog', 'Bug', 'Handheld cannon', 'Tiny projectile', 'Moving fan']
 const tools = Object.keys(labels).filter((word) => word !== 'creature' && labels[word].pointName)
 function resultChips(d, s) {
   const attached = [...new Set(d.labels?.map((t) => t.word))]
@@ -34,6 +53,19 @@ function resultChips(d, s) {
 }
 function resultMessage(d, joints, clips) {
   const powered = joints + ' powered ' + (joints === 1 ? 'joint' : 'joints')
+  const specific = [
+    'flying',
+    'drivable',
+    'portal',
+    'spring',
+    'magnet',
+    'repulsor',
+    'wind',
+    'returning',
+    'explosive',
+    'musical',
+  ].find((w) => tag(d, w))
+  if (specific) return labels[specific].hint
   if (tag(d, 'creature'))
     return joints
       ? powered + ' · ' + clips + (clips === 1 ? ' clip' : ' clips')
@@ -41,7 +73,11 @@ function resultMessage(d, joints, clips) {
   const word = ['launcher', 'swingable', 'ball', 'throwable', 'holdable', 'target', 'projectile'].find((w) =>
     tag(d, w),
   )
-  return word ? labels[word].hint : joints ? powered : 'Ordinary cardboard'
+  return word
+    ? labels[word].hint
+    : joints
+      ? powered
+      : (labels[d.labels?.[0]?.word]?.hint ?? 'Ordinary cardboard')
 }
 const line = (key, txt) => `<button class="plain" data-mark="${key}">${esc(txt)}</button>`
 const instructions = 'Drag to orbit · Scroll to zoom'
@@ -83,7 +119,31 @@ export class Description {
         this.apply()
       }
     }
-    $('#answer').oninput = () => this.changed()
+    $('#answer').oninput = () => this.changed(true)
+    $('#ideaGroup').onchange = () => this.showIdeas()
+    this.showIdeas()
+    $('#wordBook').onclick = (ev) => {
+      const button = ev.target.closest('button')
+      if (!button) return
+      const input = $('#answer')
+      const { phrase, add } = button.dataset
+      if (phrase) input.value = phrase
+      else {
+        const words = input.value.trim().split(/\s+/).filter(Boolean)
+        const keep = words.filter(
+          (w) => w.toLowerCase() !== add && (!pigments[add] || !Object.hasOwn(pigments, w.toLowerCase())),
+        )
+        const text = [add, ...keep].join(' ')
+        if (text.length > input.maxLength) return toast('Shorten the description first.')
+        input.value = text
+        if (!keep.length) {
+          this.changed()
+          input.focus()
+          return
+        }
+      }
+      if (this.apply()) $('.properties').scrollTop = 0
+    }
     $('#applyWords').onclick = () => this.apply()
     $('#guideMap').onpointerdown = (ev) => {
       const target = ev.target.closest('[data-pin]')
@@ -130,7 +190,41 @@ export class Description {
     }
     $('#detectionReport').showModal()
   }
-  changed() {
+  showIdeas() {
+    $('#phrases').innerHTML = ideas[$('#ideaGroup').value]
+      .map((w) => '<button class="plain" data-phrase="' + esc(w) + '">' + esc(w) + '</button>')
+      .join('')
+  }
+  changed(typing = false) {
+    const input = $('#answer')
+    const list = $('#wordHints')
+    list.replaceChildren()
+    if (typing) {
+      const tail = input.value.match(/(?:^|\s)([a-z0-9]{2,})$/i)?.[1]
+      if (tail) {
+        const prefix = input.value.slice(0, -tail.length)
+        const options = matches(tail, 5)
+          .filter(
+            (name) =>
+              name.startsWith(tail.toLowerCase()) &&
+              name !== tail.toLowerCase() &&
+              prefix.length + name.length <= input.maxLength,
+          )
+          .slice(0, 3)
+        for (const name of options) {
+          const btn = document.createElement('button')
+          btn.className = 'plain'
+          btn.textContent = name
+          btn.onclick = () => {
+            input.value = prefix + name
+            this.changed()
+            input.focus()
+          }
+          list.append(btn)
+        }
+      }
+    }
+    list.hidden = !list.childElementCount
     const s = this.e.d.description
     const same = s && $('#answer').value.trim() === s.text
     $('#applyWords').innerHTML = (same ? 'Detect again' : 'Bring to life') + icon('arrow')
@@ -210,15 +304,10 @@ export class Description {
     this.changed()
     this.hint()
     const result = $('#answerResult')
+    $('#wordBook').open = !s
     if (!s) {
-      result.innerHTML = `<p>Give it a name. Combine traits in one answer, like “a fast jumping dog”.</p>
-        <h3>Try a description</h3><div class="wordChips">${exampleWords.map((w) => '<button class="plain" data-phrase="' + w + '">' + w + '</button>').join('')}</div>
-        <p>Draw creases where limbs should bend. A person or dog can also stay rigid.</p>`
-      for (const btn of result.querySelectorAll('[data-phrase]'))
-        btn.onclick = () => {
-          $('#answer').value = btn.dataset.phrase
-          this.apply()
-        }
+      result.innerHTML =
+        '<p>Give it a name or combine words like “a fast jumping dog”. Draw creases where limbs should bend, or keep it rigid.</p>'
       return
     }
     if (t && !s.traits.includes('still') && !s.declined) {
@@ -229,6 +318,7 @@ export class Description {
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => c.frames.some((row) => row.some((v, i) => v != null && d.folds[i].hinge?.powered)))
     const weapon = tag(d, 'launcher')
+    const mode = t && defaultBehaviour(t, d)
     const nJoints = d.folds.filter((f) => f.hinge?.powered).length
     const message = resultMessage(d, nJoints, clips.length)
     result.innerHTML = `
@@ -240,7 +330,7 @@ export class Description {
       }
       <div class="wordChips">${resultChips(d, s)}</div>
       <strong>${message}</strong>
-      ${t ? '<p>' + (defaultBehaviour(t, d) === 'off' ? 'AI off' : 'AI on') + ' · Select Creature to change the default.</p>' : ''}
+      ${t ? '<p>' + (mode === 'off' ? 'AI off' : 'AI on · ' + aiModes[mode]) + ' · Select Creature to change the default.</p>' : ''}
       ${
         clips.length
           ? `<div class="row"><select id="motionChoice" class="propsSelect" aria-label="Preview animation">${clips.map(({ c, i }) => `<option value="${i}">${esc(c.name)}</option>`).join('')}</select>
@@ -289,7 +379,12 @@ export class Description {
     if ($('#testMotion')) {
       const a = this.e.animator
       const selected = this.lastAnswer === s && clips.find(({ i }) => i === a.index)
-      if (!selected) a.select(clips.find(({ c }) => c.state === 'walk')?.i ?? clips[0].i)
+      const preferred = tag(d, 'flying')
+        ? 'fly'
+        : s.traits.some((t) => ['waving', 'happy', 'dancing'].includes(t))
+          ? 'idle'
+          : 'walk'
+      if (!selected) a.select(clips.find(({ c }) => c.state === preferred)?.i ?? clips[0].i)
       this.lastAnswer = s
       $('#motionChoice').value = a.index
       $('#motionChoice').onchange = (ev) => {

@@ -1,6 +1,7 @@
 import { page, browser, errors, latestDesign } from './util.js'
 import { sheet } from '../src/pattern.js'
 import { walker } from '../src/examples.js'
+import { builtins } from '../src/catalog.js'
 import { replay } from '../src/detection.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -28,7 +29,7 @@ try {
     () => [...document.querySelectorAll('#cards img')].filter((i) => i.naturalWidth).length >= 6,
   )
   await snap('library')
-  assert.equal(await p.locator('.designCard').count(), 16)
+  assert.equal(await p.locator('.designCard').count(), old.length + builtins().length)
   assert.deepEqual(await state(), old)
   await click(card + '.libOpen')
   assert.equal(await p.inputValue('#title'), old[0].name)

@@ -1,13 +1,16 @@
+import { chime } from './effects.js'
 import { Vector3 } from 'three'
 import { tag } from './labels.js'
 import { carryTarget, freeToMove, pointOn, yawRotation } from './creatures.js'
-import { nearestSurface } from './steering.js'
+import { nearestSurface, social } from './steering.js'
 
 // Decisions use capabilities saved on the object, never its display name.
-export const throwable = (d) => tag(d, 'throwable') ?? tag(d, 'ball')
+export const throwable = (d) =>
+  tag(d, 'throwable') ?? tag(d, 'ball') ?? tag(d, 'returning') ?? tag(d, 'explosive')
 export function actionFor(d) {
   if (tag(d, 'launcher')?.ammo) return 'Fire'
   if (tag(d, 'swingable')) return 'Swing'
+  if (tag(d, 'musical')) return 'Play'
   if (throwable(d)) return 'Throw'
 }
 export const aiHand = (item) => 'ai:' + item.id
@@ -24,7 +27,13 @@ export function gripFor(item, incidental = false) {
     return { piece, anchor, point: [0, 0, 0], yaw: 0, pitch: 0 }
   }
   // Small scraps can be investigated even if the designer didn't label them.
-  if (!throwable(item.d) && !tag(item.d, 'swingable') && (!incidental || item.size.length() > 1.25)) return
+  if (
+    !throwable(item.d) &&
+    !tag(item.d, 'musical') &&
+    !tag(item.d, 'swingable') &&
+    (!incidental || item.size.length() > 1.25)
+  )
+    return
   return { piece: item.model.groups[0].panels[0].piece, point: [0, 0, 0], yaw: 0, pitch: 0 }
 }
 // The first option is the one G will pick up. Measure from the actual
@@ -80,15 +89,16 @@ export function shotVelocity(start, goal, body, dt) {
   )
   const steps = Math.ceil(seconds / dt)
   const damping = 1 / (1 + body.linearDamping() * dt)
+  const gravity = 14 * (body.gravityScale?.() ?? 1)
   let distance = 0,
     fall = 0,
     v = 1,
     vy = 0
   for (let i = 0; i < steps; i++) {
     distance += v * dt
-    fall += (vy - 7 * dt) * dt
+    fall += (vy - (gravity / 2) * dt) * dt
     v *= damping
-    vy = (vy - 14 * dt) * damping
+    vy = (vy - gravity * dt) * damping
   }
   delta.y -= fall
   return delta.divideScalar(distance).clampLength(0, 20)
@@ -108,6 +118,8 @@ export function useItem(table, user, carrier, choice, aim) {
   if (hand?.carrier !== carrier || carrier.held || carrier.ragdoll) return
   const { item, body } = hand
   switch (actionFor(item.d)) {
+    case 'Play':
+      return chime(item)
     case 'Fire':
       return table.launch(item)
     case 'Swing':
@@ -137,7 +149,7 @@ export function useItem(table, user, carrier, choice, aim) {
           b.setAngvel({ x: 0, y: 0, z: 0 }, true)
         }
       }
-      table.noteThrow(item, body)
+      table.noteThrow(item, body, carrier)
       break
     }
   }
@@ -216,7 +228,7 @@ export function play(table, carrier, dt) {
   // Pause an autonomous carrier's action and timer while someone carries it.
   if (carrier.held && carrier.carrying) return
   const requested = c.intent?.requested
-  if (!canPlay(carrier) || (!requested && c.behaviour === 'off')) {
+  if (!canPlay(carrier) || (!requested && (c.behaviour === 'off' || social(c.behaviour)))) {
     if (c.intent) cancelPlay(table, carrier)
     return
   }
@@ -228,7 +240,7 @@ export function play(table, carrier, dt) {
     if (c.intent) cancelPlay(table, carrier)
     return
   }
-  if (!c.grounded) return
+  if (!c.grounded && (!c.flight || c.tossed)) return
   // Watch a toy held nearby, but leave the player's grip alone.
   if (!requested && !carrier.carrying) {
     for (const hand of table.hands.values()) {

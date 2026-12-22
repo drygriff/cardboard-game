@@ -6,14 +6,34 @@ A 3D cardboard sandbox for one to four players. It opens on a solo worktable. Al
 
 **Try a creature** with **Library → Skitter → Inhabit**. Use WASD to move and Space to jump. Drag to look in third person, or press **V** for first person and move the mouse without holding a button. **Tab** frees the cursor. Click the scene to resume looking. Press **I** to leave, then E to edit the creature. Skitter is an ordinary saved pattern with four powered folds. You can change its feet, animations, and viewpoint.
 
+## Try the new toys
+
+Open **Library** with **L**. Click a thumbnail to try it immediately, or use the pencil to see how it was cut and folded. Each toy is editable.
+
+- **Luna moth** — Inhabit it, move with WASD, hold Space to rise and Shift to descend. Release to hover. Try a different wing speed in Animate.
+- **Redline racer** — Inhabit it, use W/S for throttle and reverse, steer with A/D while moving and hold Space to brake. Drag to look around.
+- **Sun portal and Moon portal** — Place both, then drop a toy or walk onto either gate. Step clear of the exit before going back. Give a new pair the same Portal link to build a second route.
+- **Jump pad** — Pin it with **2** and a click. Return to **1** and drop a ball on it. Try the Wind turbine, Horseshoe magnet or Repulsor UFO nearby. Select a device and press **P** to switch it off or on.
+- **Star popper, Party cracker and Sunset boomerang** — Select the popper and press **X**. Fling the cracker to scatter nearby pieces. Throw the boomerang to see it arc back.
+- **Golden handbell, Parade drum, Sunburst guitar and Pocket piano** — Tap an instrument or press **Play note**. A creature can pick it up with **G** and play with **F**. Make a row of copies, give them different notes and pin them to the table.
+
+Touch controls for flight and driving appear when you inhabit a compatible design. When sharing a room, have everyone save open work and refresh to the same version before hosting.
+
 ## Cut → Fold → Describe
 
 Click the pencil beside **Paper pal** in the library, then press Enter on **person**. Watch the walk preview, choose **Place object**, then **Inhabit**. The **Patch** pattern has a different silhouette and gait. These examples start with ordinary hand-drawn creases. You can use your own cutouts the same way.
 
-In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. You can also go straight to Save or Place. A description is optional.
+In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. You can also go straight to Save or Place. A description is optional. Open the **Idea book** for ready-to-try phrases and colours. A phrase applies to your cutout immediately. Use the detail buttons to change it or Undo to return to your previous design. Colours go under existing ink, so filled artwork may cover the new colour.
 
 | Try typing | What happens |
 | --- | --- |
+| pink flying dancing robot | Flaps while flying and dances at rest when the cutout has usable creases. |
+| friendly dragon | Follows a nearby creature. Try “shy” to move away or “playful” to chase throws. |
+| fire breathing dragon | Combines flight and a launcher that fires glowing, bursting projectiles. |
+| blue race car | Adds a driveable controller and a blue ink layer. |
+| green portal | Links to other green portals. |
+| heavy bouncy ball | Combines weight and rebound. Try it against a lightweight prop. |
+| guitar A4 | Plays a note. Use C2–C6 including sharps and flats, or set the pitch in Labels. |
 | fast jumping person | Looks for a torso, head, hands, feet and joint chains. Generates motion for usable creases. |
 | static person | Keeps the character inhabitable and skips automatic articulation. |
 | slow dog | Looks for a head, tail and legs. Supports a flat side view or a folded four-legged shape. |
@@ -30,7 +50,7 @@ In **Describe**, answer **What is it?** once. Press Enter or **Bring to life**. 
 
 The vocabulary runs locally. Words like **quick**, **slow**, **springy**, **tiny**, **huge** and **rigid** change applicable settings. Extra words can stay in the name.
 
-To make a gun, cut out the gun and its bullet separately and type **gun** in Describe. The launcher uses a piece marked **Projectile** or the first other usable piece. Glued pieces stay together. With no separate piece, it fires a **Paper pellet**. Naming a saved design in the answer, such as **gun that shoots beans**, takes priority.
+To make a gun, cut out the gun and its bullet separately and type **gun** in Describe. The launcher uses a piece marked **Projectile** or the first other usable piece. Glued pieces stay together. With no separate piece, try **cannon that shoots fireballs** for automatic ammunition. An unknown payload falls back to a **Paper pellet**. Naming a saved design in the answer, such as **gun that shoots beans**, takes priority.
 
 Change **Launcher** to switch the gun piece. In **Adjust parts**, choose **Projectile** and click the bullet on the model, or use **Grip** and **Muzzle** to move those points. The **Payload** picker in Describe and Labels lets you search **This build**, **My designs** and **Built-in**. The selected piece stays editable in Cut and appears on the table only when fired. Reopen the launcher to edit both pieces.
 
@@ -42,7 +62,7 @@ Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle
 
 Click a **green label** in the result to open its settings. The coloured dots match the point markers on the model. Drag a number or type a value to adjust the point. Press Esc to cancel picking a face. If a label occurs more than once, **Make active** chooses which one controls the design.
 
-Under **Advanced → Labels**, search by label or noun. Try “soccer goal” to add Target with a soccer preference. Labels adds one capability at a time. Describe can combine several, so “sword” there gives you both Swingable and Holdable.
+Under **Advanced → Labels**, search by label or noun. Try “soccer goal” to add Target with a soccer preference. Labels adds the primary capability. Flying and Drivable also add Creature if needed. Describe can combine several, so “sword” there gives you both Swingable and Holdable.
 
 Choose a clip and **Pause** the preview, then open **Animate** to edit that clip at the same time. **Adjust parts** returns the model to its resting pose so you can pick faces.
 
@@ -120,7 +140,7 @@ Try a single fold on a rectangular sheet. Set the hinge from 0° to 90°, turn o
 2. Click or drag across the ruler to choose a time. Drag a powered flap, the yellow dot or a joint number value to key the selection. **Key** records the selected joints at the current time. The diamond beside a joint adds or removes just that key. A track without keys leaves that joint to the underlying animation or starting pose.
 3. Drag a diamond along its track to change timing. Shift-click track names to select several joints. Drag a diamond on **All poses** to move all keys at that time. Nearby key times snap together. Hold Alt for precise placement. **Copy pose** inserts the current pose between keys. **Delete** removes selected keys, or the whole pose if you picked its diamond on All poses.
 4. Choose **Linear**, **Smooth** or **Hold** to control interpolation. Toggle looping with the repeat button. Press Space to play or pause, Home to rewind, the arrow keys to step between keys, or K to key the selection. The + and − buttons zoom the timeline.
-5. Set **Trigger** to Idle for automatic movement on an object or Manual for a named action. Creatures have a Default track and optional Idle, Walking, Jumping, Falling and Swing triggers. A Swing clip can key just the arm, leaving the legs free to walk. The table blends between states. Select a specific clip on the table to override automatic playback.
+5. Set **Trigger** to Idle for automatic movement on an object or Manual for a named action. Creatures have a Default track and optional Idle, Walking, Flying, Jumping, Falling and Swing triggers. A Swing clip can key just the arm, leaving the legs free to walk. The table blends between states. Select a specific clip on the table to override automatic playback.
 
 Place the design to test gravity and collisions. The editor previews authored angles. On the table, motor force and hinge stops affect how closely the joints follow them.
 
@@ -138,6 +158,17 @@ Open **Advanced → Labels**. Choose a quick button or type a word and press Ent
 | Target | goal, hoop, net | Sets an aim point and direction for throws. |
 | Launcher | gun, shooter, cannon | Fires a piece, paper pellet or design. Set muzzle, speed and delay between shots. |
 | Projectile | ammo, bullet, missile | Marks the preferred ammunition in a build. Saved designs can also serve as payloads without this label. |
+| Flying, Drivable | moth, glider, car, truck | Inhabit to fly or drive. Flying wins if both apply. |
+| Musical | bell, drum, guitar, piano | Choose a voice, set the note and preview it. Middle C is 60. |
+| Spring, Wind | jump pad, trampoline, updraft | Launch from a surface or ride a column of air. |
+| Magnet, Repulsor | magnet, force field | Pull or push nearby objects. Adjust power and range. |
+| Portal | warp gate, teleporter | Connect portals with the same link. Blank links also match. |
+| Spinner | spinner | Spin around the vertical axis. Negative speeds reverse direction. |
+| Returning, Explosive | boomerang, fireball | Return after a throw or push nearby pieces away after a short delay. |
+| Glowing, Trail | lantern, trail | Glow or leave a fading trail using the first ink colour. |
+| Bouncy, Slippery | rubber, ice | Adjust rebound and surface friction. |
+| Heavy, Lightweight | anvil, feather | Change mass, which affects how objects collide. |
+| Floating | balloon | Lower gravity. At zero it can still drift after a push. |
 
 Use **Pick viewpoint**, **Pick grip** or **Pick muzzle** to select a face in the starting pose. The coloured arrow shows the point and direction. XYZ offsets use table units from the attached body. Y points up and zero yaw faces negative Z. The point follows its panel as it moves.
 
@@ -172,7 +203,7 @@ Pick up the **Sword** with **G** and press **F** to swing. People with suitable 
 
 Creatures wander and pause on their own. People sometimes pick things up, try a tool, swing a sword or aim a throw. Dogs investigate loose objects, carry small items in their mouths and chase throws. Flick the cottage and watch a dog stop at the wall. You can take an item from a creature by grabbing it.
 
-Select a creature to toggle **AI on** or **AI off** for this table. To change its saved default, use **Advanced → Labels → Creature → AI** and save. A **static** description starts with AI off.
+Select a creature to toggle **AI on** or **AI off** for this table. To change its saved default, use **Advanced → Labels → Creature → AI** and save. A **static** description starts with AI off. Use **AI behaviour** to choose Explore, Fetch, Follow or Shy. Guide and Inhabit override autonomous choices.
 
 With **AI on**, bring a small, loose item right beside a free creature. It turns to watch the item while you hold it. Let go there and the creature is likely to take a break from wandering to try it.
 
@@ -222,9 +253,9 @@ Under **Draw**, press **I** or click the eyedropper to sample a colour. **Add co
 | Left drag or touch drag while inhabiting | With a free hand, move a nearby piece or swing a hinged part |
 | Left click while inhabiting | Pick up an outlined item, use a held tool, aim at an outlined target or throw freely elsewhere |
 | Shift + F or Shift + left click | Throw without locking onto a target |
-| F while inhabiting | Swing, shoot, or throw toward a target ahead |
-| X on the table | Fire the selected launcher |
-| P | Toggle the selected design’s motors |
+| F while inhabiting | Swing, play an instrument, shoot or throw toward a target ahead |
+| X on the table | Fire a launcher or play the selected instrument |
+| P | Toggle the selected design’s motors and effects |
 | Hold Shift while grabbing | Move left, right, up or down in a vertical plane facing the camera |
 | 2, 3, 4, 5 while grabbing | Immediately pin, copy, edit or delete the grabbed piece |
 | Ctrl/Cmd + Z on the table | Restore your last deletion, including its pose and pin state. Each player can undo up to 20 deletions until leaving or resetting the table |

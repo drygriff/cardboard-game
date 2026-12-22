@@ -5,7 +5,7 @@ const ivory = '#fff2d2',
   coral = '#e45537',
   umber = '#653821',
   blue = '#3893ca'
-function craft(name, scale, stand, outline) {
+export function craft(name, scale, stand, outline) {
   const d = { ...sheet(), name, scale, stand, paper: clip.union([outline]) }
   return {
     d,

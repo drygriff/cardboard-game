@@ -7,7 +7,9 @@ import { clamp, inside, compile } from './pattern.js'
 const up = new Vector3(0, 1, 0),
   rad = Math.PI / 180
 export const maxLookPitch = 1.36
-const lookRotation = (c) => new Quaternion().setFromEuler(new Euler(c.pitch, c.yaw, 0, 'YXZ'))
+const lookRotation = (c) =>
+  new Quaternion().setFromEuler(new Euler(c.pitch, c.yaw + (c.lookOffset ?? 0), 0, 'YXZ'))
+export const locomotion = (d) => tag(d, 'flying') ?? tag(d, 'drivable')
 export const yawRotation = (yaw) => new Quaternion().setFromAxisAngle(up, yaw)
 export const direction = (t) => new Quaternion().setFromEuler(new Euler(t.pitch * rad, t.yaw * rad, 0, 'YXZ'))
 export function partFor(model, label) {
@@ -87,11 +89,20 @@ export function setupCreature(item, yaw) {
     neck.reduce((sum, m) => sum + Math.abs(m.nod), 0),
   )
   for (const m of neck) m.nod /= weight
+  const mode = locomotion(item.d)
+  let flight
+  if (mode?.word === 'flying') {
+    // Measure the connected shape only. An unrelated scrap can sit far below it.
+    const low = Math.min(...Array.from(chain.keys(), (i) => lowest(item.model.groups[i], item.bodies[i]).y))
+    flight = { lift: mode.lift, floor: item.bodies[root].translation().y - low + 0.004, time: 0 }
+  }
   item.creature = {
     t,
     hand,
     root,
     chain,
+    flight,
+    car: mode?.word === 'drivable',
     behaviour: defaultBehaviour(t, item.d),
     timer: 0.8,
     // Ignore loose scraps when deciding how close the snout can get.
@@ -119,6 +130,9 @@ export function resetInput(item) {
   if (!item.creature) return
   item.creature.pitch = clamp(item.creature.t.pitch * rad, -maxLookPitch, maxLookPitch)
   item.creature.move = [0, 0]
+  item.creature.climb = item.creature.lookOffset = 0
+  item.creature.brake = false
+  if (item.creature.flight) item.creature.flight.height = null
   item.creature.jump = false
   item.creature.jumpGrace = 0
 }
@@ -147,50 +161,95 @@ export function freeToMove(item) {
     ![...item.creature.chain.keys()].some((i) => item.bodies[i].isFixed())
   )
 }
-export function moveCreature(item, dt, thrown) {
+// Steer towards a height with the same velocity controller used on the mat.
+// Bound the lead when a roof or a hand blocks the climb, so release doesn't
+// send the pilot racing to a target that accumulated behind the obstacle.
+function climbRate(item, dt, y) {
+  const c = item.creature
+  const f = c.flight
+  const ceiling = Math.max(f.floor, 10)
+  if (item.pilot) {
+    const height = clamp(f.height ?? y, y - 0.45, y + 0.45)
+    f.height = clamp(height + c.climb * f.lift * dt, f.floor, ceiling)
+  } else {
+    f.time += dt
+    const cruise = c.intent && !item.carrying ? 0.15 : 1.8 + Math.sin(f.time * 1.6) * 0.24
+    f.height = Math.min(ceiling, f.floor + cruise)
+  }
+  return clamp((f.height - y) * 14, -f.lift, f.lift)
+}
+function driveCar(c, body, dt) {
+  if (!c.grounded) return
+  const v = body.linvel()
+  const forward = -v.x * Math.sin(c.yaw) - v.z * Math.cos(c.yaw)
+  const turn = clamp(c.move[0], -1, 1) * clamp(forward, -1, 1)
+  c.yaw = wrapYaw(c.yaw - turn * 2.8 * dt)
+}
+export function moveCreature(item, dt, table) {
   if (!item.creature) return ''
   const c = item.creature
   c.active = freeToMove(item)
   if (!c.active || c.grounded) c.tossed = false
-  steer(item, dt, thrown)
+  steer(item, dt, table)
   c.supported = c.active && item.running && item.motors.some((m) => m.inChain)
   // Ease into the look pose, softening the last part of the camera's arc.
   const nod = item.pilot && c.supported ? 0.45 * Math.tanh((c.pitch - c.t.pitch * rad) * 1.15) : 0
   c.nod += (nod - c.nod) * (1 - Math.exp(-14 * dt))
   if (!c.active) {
+    if (c.flight) c.flight.height = null
     c.grounded = c.leaping = false
     c.jump = false
     c.jumpGrace = 0
     return 'idle'
   }
-  const { root, t, chain, move, grounded, yaw } = c
+  const { root, t, chain, move, grounded, car, flight } = c
   const body = item.bodies[root]
   // Pilot movement would brake a throw almost instantly. Resume on landing.
   const controlled = !c.tossed && (item.pilot || c.steering)
-  const moving = controlled && (move[0] !== 0 || move[1] !== 0)
+  if (car && item.pilot && controlled) driveCar(c, body, dt)
+  if (flight && !controlled) flight.height = null
+  const rise = flight && controlled ? climbRate(item, dt, body.translation().y) : 0
+  const moving = controlled && (car ? !c.brake && move[1] !== 0 : move[0] !== 0 || move[1] !== 0)
   // Keep jump eligibility for 100 ms after stepping off an edge without
   // extending floor contact, IK, or the walking animation into the fall.
   if (item.pilot && grounded) c.jumpGrace = 0.1
-  const jumping = !!item.pilot && c.jump && c.jumpGrace > 0 && t.jump > 0
+  const jumping = !car && !flight && !!item.pilot && c.jump && c.jumpGrace > 0 && t.jump > 0
   if (jumping || !item.pilot) c.jumpGrace = 0
   else if (!grounded) c.jumpGrace = Math.max(0, c.jumpGrace - dt)
   c.jump = false
   if (!c.supported) standUpright(item, dt)
   body.setAngvel({ x: 0, y: 0, z: 0 }, true)
-  if (controlled) {
-    const desired = new Vector3(move[0], 0, move[1])
+  if (controlled && (!car || grounded)) {
+    const throttle = car ? (c.brake ? 0 : Math.min(move[1], 0.6)) : move[1]
+    const desired = new Vector3(car ? 0 : move[0], 0, throttle)
       .clampLength(0, 1)
-      .applyQuaternion(yawRotation(yaw))
+      .applyQuaternion(yawRotation(c.yaw))
       .multiplyScalar(t.speed)
+    // Wheels resist sideways motion while coasting along their heading.
+    const axle = car && new Vector3(Math.cos(c.yaw), 0, -Math.sin(c.yaw))
     for (const i of chain.keys()) {
       const b = item.bodies[i],
         v = b.linvel()
-      const gain = i === root ? 0.48 : 0.21
+      let gain = i === root ? 0.48 : 0.21
+      if (car) {
+        const slip = axle.dot(v) * 0.24
+        v.x -= axle.x * slip
+        v.z -= axle.z * slip
+        // A fixed acceleration limit lets a slow, wandering car overcome
+        // static friction without a racing car reaching top speed instantly.
+        const delta = Math.hypot(desired.x - v.x, desired.z - v.z)
+        gain = c.brake ? 0.6 : throttle ? Math.min(0.65, (24 * dt) / Math.max(delta, 0.01)) : 0.02
+      }
       v.x += (desired.x - v.x) * gain
       v.z += (desired.z - v.z) * gain
       if (jumping) v.y = t.jump
+      if (flight) v.y += (rise - v.y) * 0.45 - table.world.gravity.y * b.gravityScale() * dt
       b.setLinvel(v, true)
     }
+  }
+  if (flight && controlled) {
+    if (rise > 0.05) c.grounded = c.onMat = false
+    if (!c.grounded) return 'fly'
   }
   if (jumping) {
     c.grounded = false

@@ -40,7 +40,9 @@ Use a writable location and keep the checkout for the duration of the task. Afte
 | Fold preview, glue, powered joints | `assembly.js`, `folding.js`, `preview.js`, `joints.js`, `hinges.js`, `controls.js` | `assembly.test.js`, `controls.test.js`, `material.test.js` | `workshop.js`, `interactions.js` |
 | Clips, interpolation, limits and keying | `animator.js`, `timeline.js`, `keyframes.js`, `motion.js` | `keyframes.test.js`, `boardslop.test.js` | `timeline.js` |
 | Label definitions, noun recipes, manual edits and preview handoff | `labels.js`, `labels-ui.js`, `vocabulary.js`, `animator.js` | `vocabulary.test.js`, `boardslop.test.js` | `labels.js`, `describe.js` |
-| Words, anatomy, crease proposals | `vocabulary.js`, `describe.js`, `describe-ui.js`, `features.js`, `anatomy.js`, `silhouette.js` | `description.test.js`, `silhouette.test.js` | `describe.js` |
+| New toys and effects | `ideas.js`, `toys.js`, `effects.js`, `visuals.js`, `notes.js`, `audio.js` | `toys.test.js`, `expansion.test.js`, `effects.test.js`, `notes.test.js` | `expansion.js` |
+| Flight, driving and AI modes | `creatures.js`, `steering.js`, `pilot.js`, `world.js` | `flight.test.js`, `steering.test.js` | `expansion.js`, `pilot.js` |
+| Words, anatomy, crease proposals | `words.js`, `vocabulary.js`, `describe.js`, `describe-ui.js`, `features.js`, `anatomy.js`, `silhouette.js` | `description.test.js`, `silhouette.test.js` | `describe.js` |
 | Launcher detection, payloads and firing | `payload.js`, `payload-ui.js`, `pieces.js`, `describe.js`, `world.js` | `payload.test.js`, `description.test.js` | `payload.js`, `boardslop.js`, `room.js` |
 | Library, templates, reports and direct placement | `catalog.js`, `library.js`, `shelf.js`, `thumbnail.js`, `files.js`, `detection.js` | `catalog.test.js` | `library.js`, `shelf.js` |
 | Built-in objects and scale | `examples.js`, `playthings.js`, `catalog.js` | `catalog.test.js`, `pattern.test.js` | `shelf.js`, `play.js` |

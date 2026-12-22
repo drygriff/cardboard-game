@@ -33,14 +33,14 @@ export function loads(d, piece, model) {
   )
 }
 
-export function defaultPayload(d, piece, model, saved = [], name) {
+export function defaultPayload(d, piece, model, saved = [], name, fallback = pellet) {
   const key = name && normalize(name).replace(/s$/, '')
   const named = key && saved.find((s) => !tag(s, 'launcher') && normalize(s.name).replace(/s$/, '') === key)
   if (named) return { ammo: structuredClone(named) }
   const choices = loads(d, piece, model)
   const marked = d.labels?.find((t) => t.word === 'projectile' && choices.some((ids) => ids.has(t.piece)))
   const ammoPiece = marked?.piece ?? choices[0]?.values().next().value
-  return ammoPiece == null ? { ammo: pellet() } : { ammo: null, ammoPiece }
+  return ammoPiece == null ? { ammo: fallback(name) } : { ammo: null, ammoPiece }
 }
 
 export function currentPayload(d, t, model) {

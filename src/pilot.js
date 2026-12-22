@@ -2,13 +2,14 @@ import { Vector3, Euler } from 'three'
 import { actionFor } from './play.js'
 import { wrapYaw } from './steering.js'
 import { tag } from './labels.js'
-import { aimedMuzzle, maxLookPitch, partFor, orientation } from './creatures.js'
+import { aimedMuzzle, locomotion, maxLookPitch, partFor, orientation } from './creatures.js'
 import { clamp } from './pattern.js'
 import { sensitivity } from './settings.js'
 import { dragPath, reach } from './drag.js'
 import { $ } from './icons.js'
 
 const rad = Math.PI / 180
+const walkKey = (button) => (button.dataset.walk === 'space' ? ' ' : button.dataset.walk)
 export class Pilot {
   constructor(view, send) {
     this.view = view
@@ -27,18 +28,20 @@ export class Pilot {
       if (this.mouseLook && document.pointerLockElement === view.canvas) this.mouseMove(e)
     })
     for (const button of document.querySelectorAll('[data-walk]')) {
+      const key = walkKey(button)
       button.onpointerdown = (event) => {
         button.setPointerCapture(event.pointerId)
-        this.key(button.dataset.walk)
+        this.key(key)
       }
       button.onlostpointercapture = () => {
-        this.keys.delete(button.dataset.walk)
+        this.keys.delete(key)
         this.drive()
       }
     }
     for (const button of document.querySelectorAll('#pilot [data-key]')) {
       const key = button.dataset.key
       button.setAttribute('aria-keyshortcuts', key)
+      if (button.dataset.walk) continue
       button.onclick = (e) => this.key(key === 'Space' ? ' ' : key.toLowerCase(), e.pointerType)
     }
   }
@@ -57,7 +60,7 @@ export class Pilot {
     if (key === 'tab' && this.first) this.setMouseLook(!this.mouseLook)
     if (key === 'u' && !this.item.held) this.send({ id, type: 'unstick' })
     if (key === 'r') this.send({ id, type: 'ragdoll' })
-    if (key === ' ' && !$('#jump').disabled) this.drive(true)
+    if (key === ' ' && !this.mode && !$('#jump').disabled) this.drive(true)
     if (key === 'g' && (carrying || (!this.item.held && !this.item.ragdoll)))
       this.send({ id, type: 'pickup' })
     if (key === 'f' && !$('#fire').hidden) {
@@ -65,7 +68,11 @@ export class Pilot {
       if (shift && this.throwing) this.freeThrow(innerWidth / 2, innerHeight / 2)
       else this.send({ id, type: carrying ? 'use' : 'fire' })
     }
-    if (['w', 'a', 's', 'd'].includes(key)) {
+    if (
+      ['w', 'a', 's', 'd'].includes(key) ||
+      (this.mode && key === ' ') ||
+      (this.mode === 'flying' && key === 'shift')
+    ) {
       this.keys.add(key)
       this.drive()
     }
@@ -149,14 +156,17 @@ export class Pilot {
   drive(jump = false) {
     if (!this.item) return
     const down = (k) => Number(this.keys.has(k))
-    this.send({
+    const input = {
       type: 'drive',
       id: this.item.id,
       yaw: this.yaw,
       pitch: this.pitch,
       move: [down('d') - down('a'), down('s') - down('w')],
       jump,
-    })
+    }
+    if (this.mode === 'flying') input.climb = down(' ') - down('shift')
+    if (this.mode === 'drivable') input.brake = this.keys.has(' ')
+    this.send(input)
     this.last = performance.now()
     this.changed = false
   }
@@ -239,13 +249,14 @@ export class Pilot {
       if (item) {
         this.status = null
         this.t = tag(item.d, 'creature')
+        this.mode = locomotion(item.d)?.word
         this.root = partFor(item.model, this.t)
         this.torso = this.t.parts?.torso ? partFor(item.model, this.t.parts.torso) : this.root
         this.first = false
         this.pitch = clamp(this.t.pitch * rad, -maxLookPitch, maxLookPitch)
         this.last = 0
         this.changed = false
-        this.yaw = wrapYaw(item.heading)
+        this.heading = this.yaw = wrapYaw(item.heading)
         this.distance = Math.max(3, item.model.size.length() * 1.55)
         camera.fov = 65
         camera.updateProjectionMatrix()
@@ -255,6 +266,11 @@ export class Pilot {
     }
     if (!item) return
     this.interactions = interactions ?? []
+    if (this.mode === 'drivable') {
+      // Follow the turn of the chassis while keeping the player's look offset.
+      this.yaw = wrapYaw(this.yaw + item.heading - this.heading)
+      this.heading = item.heading
+    }
     if (this.changed && performance.now() - this.last >= 40) this.drive()
     const root = item.parts[this.root].mesh
     const q = orientation(item.model, this.root, root.quaternion)
@@ -326,7 +342,10 @@ export class Pilot {
     }
     set('#cameraMode span', this.first ? 'Third person' : 'First person')
     set('#limp span', item.ragdoll ? 'Stand up' : 'Ragdoll')
-    set('#moveState', state)
+    const flight = this.mode === 'flying'
+    const car = this.mode === 'drivable'
+    set('#moveState', state === 'fly' ? 'Flying' : car && state === 'walk' ? 'Driving' : state)
+    set('#moveHint span', car ? 'Throttle & steer' : flight ? 'Fly' : 'Move')
     const carried = this.view.entries.get(item.carrying)
     const available = !item.ragdoll && !item.held
     const use = available && (carried ? actionFor(carried.d) : tag(item.d, 'launcher')?.ammo && 'Fire')
@@ -344,7 +363,14 @@ export class Pilot {
     for (const k of document.querySelectorAll('#moveHint kbd'))
       k.classList.toggle('pressed', this.keys.has(k.textContent.toLowerCase()))
 
+    $('#jump').hidden = !!this.mode
     $('#jump').disabled = !available || !this.t.jump
+    $('#ascend').hidden = $('#descend').hidden = !flight
+    $('#brake').hidden = !car
+    for (const button of document.querySelectorAll('#pilotBar [data-walk]')) {
+      button.disabled = !available
+      button.classList.toggle('pressed', this.keys.has(walkKey(button)))
+    }
     $('#rescue').disabled = !!item.held
     this.throwing = use === 'Throw'
     $('#throwHint').hidden = !this.throwing
