@@ -1,7 +1,7 @@
 import { page, browser, url, errors, count, make, draw } from './util.js'
 import assert from 'node:assert/strict'
 import { describe, examplesForDescription } from '../src/describe.js'
-import { tag } from '../src/motion.js'
+import { tag } from '../src/labels.js'
 import { launcherSheet } from './launcher.js'
 import { checkAim } from './aim.js'
 import { checkGrab } from './grab.js'

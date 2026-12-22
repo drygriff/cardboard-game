@@ -1,8 +1,9 @@
 import { prefs, saveSettings, settingsUI, wireSettings, sensitivity } from './settings.js'
 import { Pilot } from './pilot.js'
-import { tag, behaviours, enabledBehaviour } from './motion.js'
+import { tag, enabledBehaviour } from './labels.js'
 import { View } from './view.js'
-import { Table, init, coords, limit } from './world.js'
+import { frameIds, checkCatalog } from './snapshot.js'
+import { Table, init, limit } from './world.js'
 import { Room, valid } from './net.js'
 import { $, icons, icon, toast } from './icons.js'
 import { Shelf } from './shelf.js'
@@ -765,35 +766,7 @@ function connect(code) {
         m.players.length > 4
       )
         throw Error()
-      const keep = new Set()
-      for (const row of m.frame) {
-        if (
-          !Array.isArray(row) ||
-          row.length !== 21 ||
-          (row[20] !== null && !coords(row[20], 2)) ||
-          !behaviours.includes(row[18]) ||
-          typeof row[19] !== 'string' ||
-          typeof row[12] !== 'string' ||
-          !Number.isInteger(row[13]) ||
-          typeof row[14] !== 'boolean' ||
-          !Number.isSafeInteger(row[15]) ||
-          typeof row[16] !== 'string' ||
-          !Number.isFinite(row[17]) ||
-          !Array.isArray(row[10]) ||
-          row[10].length > 79 ||
-          !row[10].every(
-            (p) =>
-              Array.isArray(p) && p.length === 8 && coords(p.slice(0, 7), 7) && typeof p[7] === 'boolean',
-          ) ||
-          typeof row[11] !== 'boolean' ||
-          typeof row[8] !== 'boolean' ||
-          typeof row[9] !== 'string' ||
-          !Number.isSafeInteger(row[0]) ||
-          !coords(row.slice(1, 8), 7)
-        )
-          throw Error()
-        keep.add(row[0])
-      }
+      const keep = frameIds(m.frame)
       let changed = false
       for (const id of remote.keys())
         if (!keep.has(id)) {
@@ -806,11 +779,7 @@ function connect(code) {
         changed = true
       }
       if (changed) view.catalog(remote.values())
-      for (const row of m.frame) {
-        const entry = view.entries.get(row[0])
-        if (entry?.parts.length !== row[10].length + 1 || (row[20] && !tag(entry.d, 'creature')))
-          throw Error()
-      }
+      checkCatalog(m.frame, view.entries)
       view.update(m.frame, true)
       const ids = m.interactions
       if (

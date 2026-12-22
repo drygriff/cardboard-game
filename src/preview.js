@@ -4,7 +4,11 @@ import { snapPiece } from './snapping.js'
 import { transformPiece } from './assembly.js'
 import { sensitivity } from './settings.js'
 import * as T from 'three'
-import { objectMesh, disposeMesh, lights } from './material.js'
+import { objectMesh, disposeMesh, lights, updatePose } from './material.js'
+import { toast } from './icons.js'
+import { labels } from './labels.js'
+import { rig } from './assembly.js'
+import { partFor, direction } from './creatures.js'
 import { clamp } from './pattern.js'
 
 export class Preview {
@@ -28,7 +32,7 @@ export class Preview {
         const hit = this.hit(e)
         if (hit) {
           editor.active = hit.panel.parent?.i ?? hit.panel.edges[0]?.i ?? 0
-          editor.tab(true)
+          editor.tab('folds')
         }
       }
       editor.endAdjust()
@@ -74,15 +78,16 @@ export class Preview {
     const hit = this.hit(e)
     if (!hit) return
     const { panel, point } = hit
-    if (editor.describing) {
-      if (editor.description.picking) {
+    if (editor.describing || editor.labelling) {
+      const tool = editor.describing ? editor.description : editor.labelEditor
+      if (tool.picking != null) {
         g.mode = 'ignore'
-        editor.description.pick(hit)
+        try {
+          tool.pick(hit)
+        } catch (error) {
+          toast(error.message)
+        }
       }
-      return
-    }
-    if (editor.labelling) {
-      editor.animator.pick(hit)
       return
     }
     if (editor.arranging) {
@@ -198,6 +203,10 @@ export class Preview {
       disposeMesh(this.mesh)
       this.mesh = null
     }
+    this.clearLines()
+    this.rigModel = this.rig = null
+  }
+  clearLines() {
     for (const item of this.lines || []) {
       this.scene.remove(item)
       item.geometry.dispose()
@@ -205,16 +214,29 @@ export class Preview {
     }
     this.lines = []
   }
-  show(d, model, active) {
-    // Reuse the printed texture while only a crease or angle changes.
-    let mat
-    if (this.mesh && this.paper === d.paper && this.ink === d.ink) {
-      mat = this.mesh.material[0]
-      this.scene.remove(this.mesh)
-      this.mesh.geometry.dispose()
-      this.mesh = null
+  labelRig() {
+    const { d, model } = this.editor
+    if (this.rigModel !== model) {
+      this.rig = rig(d, model)
+      this.rigModel = model
     }
-    this.clear()
+    return this.rig
+  }
+  show(d, model, active, markers = false) {
+    const printed = this.mesh && this.paper === d.paper && this.ink === d.ink
+    if (printed && updatePose(this.mesh.geometry, this.model, model)) this.clearLines()
+    else {
+      let mat
+      if (printed) {
+        mat = this.mesh.material[0]
+        this.scene.remove(this.mesh)
+        this.mesh.geometry.dispose()
+        this.mesh = null
+      }
+      this.clear()
+      this.mesh = objectMesh(d, model, mat)
+      this.scene.add(this.mesh)
+    }
     // The physics mesh is centered on its changing bounds. Restore sheet coordinates
     // relative to one fixed frame so the base stays put as the flap swings.
     if (
@@ -229,8 +251,6 @@ export class Preview {
     this.model = model
     this.paper = d.paper
     this.ink = d.ink
-    this.mesh = objectMesh(d, model, mat)
-    this.scene.add(this.mesh)
     if (this.editor.folded && this.editor.arranging) {
       const part = model.pieces[this.editor.piece]
       const points = []
@@ -263,10 +283,22 @@ export class Preview {
       this.lines.push(bar)
       this.scene.add(bar)
     }
+    if (markers) {
+      try {
+        for (const t of d.labels ?? []) {
+          if (!t.point) continue
+          const r = this.labelRig()
+          const origin = new T.Vector3(...t.point).add(r.groups[partFor(r, t)].position)
+          this.marker(origin, new T.Vector3(0, 0, -1).applyQuaternion(direction(t)), t.word)
+        }
+      } catch (error) {
+        toast(error.message)
+      }
+    }
     this.draw()
   }
   marker(point, dir, word) {
-    const color = { creature: 0x72f5eb, launcher: 0xff835b, holdable: 0xffda58, target: 0xe39afa }[word]
+    const color = labels[word].color ?? '#fff6de'
     const length = clamp(this.model.size.length() * 0.17, 0.15, 0.9)
     const material = () => new T.MeshBasicMaterial({ color, depthTest: false })
     const origin = new T.Mesh(new T.SphereGeometry(length * 0.095, 12, 8), material())
@@ -317,7 +349,14 @@ export class Preview {
     this.camera.position.setFromSphericalCoords(r, Math.PI / 2 - this.pitch, this.yaw)
     this.camera.lookAt(0, 0, 0)
     this.renderer.render(this.scene, this.camera)
-    drawJoints(this, w, h)
-    if (this.editor.describing) this.editor.description.overlay(w, h)
+    const project = (v) => {
+      const a = v.clone().add(this.mesh.position).project(this.camera)
+      return { x: ((1 + a.x) * w) / 2, y: ((1 - a.y) * h) / 2 }
+    }
+    const path = (points) =>
+      points.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)).join(' ')
+    const overlay = { w, h, project, path }
+    drawJoints(this, overlay)
+    if (this.editor.describing) this.editor.description.overlay(overlay)
   }
 }

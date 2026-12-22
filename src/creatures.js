@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
-import { steer } from './steering.js'
-import { tag, defaultBehaviour } from './motion.js'
+import { steer, wrapYaw } from './steering.js'
+import { tag, defaultBehaviour } from './labels.js'
 import { worldPoint } from './features.js'
 import { clamp, inside, compile } from './pattern.js'
 
@@ -105,7 +105,7 @@ export function setupCreature(item, yaw) {
         )
       }),
     ),
-    yaw: yaw + t.yaw * rad,
+    yaw: wrapYaw(yaw + t.yaw * rad),
     pitch: clamp(t.pitch * rad, -maxLookPitch, maxLookPitch),
     nod: 0,
     move: [0, 0],

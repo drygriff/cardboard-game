@@ -1,6 +1,6 @@
 import { describe } from './describe.js'
 import { suggestCreases } from './features.js'
-import { tag } from './motion.js'
+import { tag } from './labels.js'
 
 // Keep the input separate from predictions and subsequent hand corrections.
 // Replays run locally with only the payload chosen for this particular object.

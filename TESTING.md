@@ -37,15 +37,16 @@ Use a writable location and keep the checkout for the duration of the task. Afte
 | Cut geometry, clipboard, scopes, grids | `pattern.js`, `editor.js`, `selection.js`, `grid.js`, `snapping.js` | `pattern.test.js`, `cut.test.js`, `controls.test.js` | `browser.js`, `cut-and-guide.js` |
 | Strips, polygons, nets | `shapes.js`, `strip-tool.js`, `primitives.js`, `primitive-tool.js` | `boardslop.test.js`, `primitives.test.js` | `boardslop.js`, `play.js` |
 | Ink, colour, settings and rendering | `colours.js`, `material.js`, `settings.js`, `bench.js`, `icons.js` | `assembly.test.js`, `cut.test.js` | `workshop.js`, `cut-and-guide.js` |
-| Fold preview, glue, powered joints | `assembly.js`, `folding.js`, `preview.js`, `joints.js`, `controls.js` | `assembly.test.js`, `controls.test.js` | `workshop.js`, `interactions.js` |
+| Fold preview, glue, powered joints | `assembly.js`, `folding.js`, `preview.js`, `joints.js`, `hinges.js`, `controls.js` | `assembly.test.js`, `controls.test.js`, `material.test.js` | `workshop.js`, `interactions.js` |
 | Clips, interpolation, limits and keying | `animator.js`, `timeline.js`, `keyframes.js`, `motion.js` | `keyframes.test.js`, `boardslop.test.js` | `timeline.js` |
+| Label definitions, noun recipes, manual edits and preview handoff | `labels.js`, `labels-ui.js`, `vocabulary.js`, `animator.js` | `vocabulary.test.js`, `boardslop.test.js` | `labels.js`, `describe.js` |
 | Words, anatomy, crease proposals | `vocabulary.js`, `describe.js`, `describe-ui.js`, `features.js`, `anatomy.js`, `silhouette.js` | `description.test.js`, `silhouette.test.js` | `describe.js` |
 | Launcher detection, payloads and firing | `payload.js`, `payload-ui.js`, `pieces.js`, `describe.js`, `world.js` | `payload.test.js`, `description.test.js` | `payload.js`, `boardslop.js`, `room.js` |
 | Library, templates, reports and direct placement | `catalog.js`, `library.js`, `shelf.js`, `thumbnail.js`, `files.js`, `detection.js` | `catalog.test.js` | `library.js`, `shelf.js` |
 | Built-in objects and scale | `examples.js`, `playthings.js`, `catalog.js` | `catalog.test.js`, `pattern.test.js` | `shelf.js`, `play.js` |
 | Locomotion, guidance, contact recovery | `creatures.js`, `steering.js`, `recovery.js` | `steering.test.js`, `description.test.js` | `cut-and-guide.js` |
 | Held items, aiming, head tilt, camera controls, autonomous play | `playthings.js`, `play.js`, `pilot.js`, `creatures.js`, `world.js` | `aim.test.js`, `play.test.js`, `boardslop.test.js` | `play.js`, `cut-and-guide.js`, `pilot.js`, `room.js` |
-| Table controls, physics and ownership | `main.js`, `world.js`, `net.js`, `view.js` | `world.test.js`, `controls.test.js` | `interactions.js`, `room.js` |
+| Table controls, physics and ownership | `main.js`, `world.js`, `net.js`, `view.js`, `snapshot.js` | `world.test.js`, `controls.test.js`, `snapshot.test.js` | `interactions.js`, `room.js` |
 
 For example, to check a new crease suggestion in your own checkout, run the following commands in order and stop on failure.
 
@@ -63,7 +64,7 @@ node tests/describe.js
 - **Detection** — Run `node replay.js "qa/example detection.json"` with a [player report](README.md#share-a-detection-example). Compare the original input, automatic result, optional accepted creases and corrected sheet. A difference from the report is diagnostic output. Turn the intended result into a test using a minimal, shareable design. Keep private reports and embedded payloads out of commits.
 - **Physics** — Follow the `simulate` helper in [tests/play.test.js](tests/play.test.js). Await `init()`, supply a deterministic random function to `new Table(random)`, start empty with `reset(true)`, and advance fixed steps. Assert a physical outcome within a bounded number of steps. Dispose of the table in `finally`. For stance checks, turn autonomous movement off first.
 - **Browser** — Check the failing selector, browser errors, toast and fresh screenshots in `qa/`. Scripts reuse filenames. [tests/util.js](tests/util.js) starts at 1100 × 740. Its `draw` helper uses sheet coordinates at the initial fit and `make` enables grid snap. Test default snapping on a fresh sheet. For layout changes, inspect a narrow screen and try a second action without reopening the panel.
-- **Multiplayer** — Trace the action from `main.js` or `pilot.js` through `Table.act`. For state differences, compare `Table.frame`, guest validation in `main.js` and `View.update`. A design travels in `added` when first seen. A pose travels in `frame`. Check late join, interruption and disconnect as well as the original action. See [runtime notes](DEVELOPMENT.md#runtime-and-multiplayer).
+- **Multiplayer** — Trace the action from `main.js` or `pilot.js` through `Table.act`. For state differences, compare `Table.frame`, guest validation in `snapshot.js` and `View.update`. A design travels in `added` when first seen. A pose travels in `frame`. Check late join, interruption and disconnect as well as the original action. See [runtime notes](DEVELOPMENT.md#runtime-and-multiplayer).
 
 ## GitHub and Pages
 

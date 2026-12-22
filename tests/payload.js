@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { browser, count, errors, latestDesign, page } from './util.js'
 import { launcherSheet } from './launcher.js'
 import { pellet } from '../src/payload.js'
-import { tag } from '../src/motion.js'
+import { tag } from '../src/labels.js'
 
 const p = await page()
 const click = (s) => p.click(s)
@@ -50,6 +50,12 @@ try {
   assert.equal(tag(await save(), 'launcher').ammo.name, 'Seed')
   await open()
   await click('#payloadPicker [data-source=builtins]')
+  await p.fill('#payloadPicker input', 'dog')
+  await choose('Patch')
+  assert.equal(tag(await save(), 'launcher').ammo.description.kind, 'dog')
+  await open()
+  await click('#payloadPicker [data-source=builtins]')
+  assert.equal(await p.getAttribute('[aria-label="Use Patch"]', 'aria-pressed'), 'true')
   await p.fill('#payloadPicker input', 'basketball')
   await p.waitForSelector('#payloadCards img[src]')
   await p.setViewportSize({ width: 390, height: 740 })

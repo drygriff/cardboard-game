@@ -1,3 +1,4 @@
+import { editHinge, hingeFor, limitAngle } from './hinges.js'
 import { clamp } from './pattern.js'
 import { toast } from './icons.js'
 
@@ -51,6 +52,10 @@ export function scrubNumbers(stage, editor) {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(event, end)
 }
 export const escapeText = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+const selected = (on) => (on ? ' selected' : '')
+export const option = (i, label, on) => `<option value="${i}"${selected(on)}>${escapeText(label)}</option>`
+export const numeric = (key, label, value, min, max, step = 0.05) =>
+  `<label>${label}<input type="number" data-field="${key}" aria-label="${label}" value="${value}" min="${min}" max="${max}" step="any" data-step="${step}"></label>`
 export function foldList(editor, rows) {
   const d = editor.d
   const groups = new Map()
@@ -123,30 +128,15 @@ export function foldList(editor, rows) {
       input.min = min
       input.max = max
       const first = editor.d.folds[ids[0]]
-      input.value =
-        key === 'angle'
-          ? +first.angle.toFixed(2)
-          : key === 'offset'
-            ? 0
-            : (first.hinge?.[key] ?? { min: -90, max: 90 }[key])
+      input.value = key === 'angle' ? +first.angle.toFixed(2) : key === 'offset' ? 0 : hingeFor(first)[key]
     }
     field.onchange = update
     update()
     function change(key, v) {
       apply(ids, (f) => {
         if (key === 'angle' || key === 'offset')
-          return {
-            ...f,
-            angle: clamp(key === 'angle' ? v : f.angle + v, f.hinge?.min ?? -180, f.hinge?.max ?? 180),
-          }
-        const hinge = {
-          min: Math.min(-90, f.angle),
-          max: Math.max(90, f.angle),
-          powered: false,
-          ...f.hinge,
-          [key]: v,
-        }
-        return { ...f, autoJoint: undefined, hinge, angle: clamp(f.angle, hinge.min, hinge.max) }
+          return { ...f, angle: limitAngle(f, key === 'angle' ? v : f.angle + v) }
+        return editHinge(f, key, v)
       })
     }
     on.onclick = () => change('powered', true)

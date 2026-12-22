@@ -1,3 +1,4 @@
+import { snapshot, pose, coords } from './snapshot.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { examples } from './examples.js'
@@ -15,7 +16,9 @@ import {
   useItem,
 } from './play.js'
 import { clearContacts, unstick } from './recovery.js'
-import { behaviours, withIdle, driveMotors, startMotion, tag } from './motion.js'
+import { wrapYaw } from './steering.js'
+import { behaviours, tag } from './labels.js'
+import { withIdle, driveMotors, startMotion } from './motion.js'
 import {
   followGrip,
   direction,
@@ -31,17 +34,10 @@ import { rig, midpoint } from './assembly.js'
 import { bend, flap, reach } from './drag.js'
 const rad = Math.PI / 180
 export const maxTurnRate = 240 * rad
-const pose = (body) => {
-  const { x, y, z } = body.translation(),
-    q = body.rotation()
-  return [x, y, z, q.x, q.y, q.z, q.w, body.isFixed()]
-}
 export const limit = 36
 export const init = () => R.init()
 const vec = (v) => new Vector3(v.x, v.y, v.z)
 const zero = { x: 0, y: 0, z: 0 }
-export const coords = (a, n) =>
-  Array.isArray(a) && a.length === n && a.every((x) => Number.isFinite(x) && Math.abs(x) < 200)
 const check = (ok, reason = 'Invalid action.') => {
   if (!ok) throw Error(reason)
 }
@@ -355,7 +351,7 @@ export class Table {
     if (shot.creature) {
       // Let the payload fly before its walking controller takes over.
       const facing = new Vector3(0, 0, -1).applyQuaternion(rotation)
-      shot.creature.yaw += Math.atan2(-facing.x, -facing.z)
+      shot.creature.yaw = wrapYaw(shot.creature.yaw + Math.atan2(-facing.x, -facing.z))
       this.noteThrow(shot, shot.bodies[shot.creature.root])
     }
     item.cooldown = t.cooldown
@@ -705,25 +701,7 @@ export class Table {
       }
   }
   frame() {
-    return Array.from(
-      this.items.values(),
-      ({ id, body, bodies, held, running, pilot, clip, ragdoll, carrying, state, swing, creature }) => [
-        id,
-        ...pose(body),
-        held || '',
-        bodies.slice(1).map(pose),
-        running,
-        pilot || '',
-        clip,
-        !!ragdoll,
-        carrying || 0,
-        swing ? 'swing' : state,
-        creature?.yaw ?? 0,
-        creature?.behaviour ?? 'off',
-        creature?.guide ?? '',
-        creature?.target ? [creature.target.x, creature.target.z] : null,
-      ],
-    )
+    return Array.from(this.items.values(), snapshot)
   }
   dispose() {
     this.events.free()

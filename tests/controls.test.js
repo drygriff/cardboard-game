@@ -1,3 +1,4 @@
+import { editHinge, hingeFor, limitAngle } from '../src/hinges.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grid, nearest, touchesCrease } from '../src/grid.js'
@@ -67,4 +68,19 @@ test('only the holder can turn the body and undo is scoped to the deleting playe
   } finally {
     t.dispose()
   }
+})
+
+test('group and single edits keep valid stops without changing previous folds', () => {
+  const fold = { angle: 140, autoJoint: true }
+  assert.deepEqual(hingeFor(fold), { min: -90, max: 140, powered: false })
+  const powered = editHinge(fold, 'powered', true)
+  const shorter = editHinge(powered, 'max', 30)
+  assert.equal(shorter.angle, 30)
+  assert.equal(shorter.autoJoint, undefined)
+  assert.equal(limitAngle(shorter, -180), -90)
+  const closed = editHinge(shorter, 'min', 70)
+  assert.deepEqual(closed.hinge, { min: 29, max: 30, powered: true })
+  assert.equal(editHinge(closed, 'enabled', false).hinge, null)
+  assert.equal(powered.hinge.max, 140)
+  assert.deepEqual(fold, { angle: 140, autoJoint: true })
 })

@@ -1,9 +1,10 @@
 import { Vector3 } from 'three'
 import { $, icon, toast } from './icons.js'
 import { escapeText as esc } from './controls.js'
-import { tag, sample, defaultBehaviour } from './motion.js'
-import { compile, poseFrame } from './pattern.js'
-import { interior, rig } from './assembly.js'
+import { tag, labels, defaultBehaviour } from './labels.js'
+import { labelMark } from './labels-ui.js'
+import { compile } from './pattern.js'
+import { interior } from './assembly.js'
 import { partFor, direction } from './creatures.js'
 import { assignLauncher, describe } from './describe.js'
 import { payloadButton, choosePayload } from './payload-ui.js'
@@ -20,25 +21,54 @@ export const describeUI = `<section id="description" hidden>
 <div id="answerResult"></div>
 <button class="plain" id="testDetection">${icon('test')} Test detection</button>
 </section>`
-const names = {
-  person: 'Person',
-  dog: 'Dog',
-  creature: 'Creature',
-  launcher: 'Launcher',
-  gun: 'Gun',
-  machine: 'Machine',
-  holdable: 'Holdable',
-  tool: 'Tool',
-  projectile: 'Projectile',
-  ball: 'Ball',
-  throwable: 'Throwable',
-  target: 'Target',
-  object: 'Object',
-}
 const exampleWords = ['Person', 'Fast dog', 'Bug', 'Handheld cannon', 'Tiny projectile', 'Moving fan']
-const tools = { holdable: 'Grip', launcher: 'Muzzle', target: 'Aim point' }
+const tools = Object.keys(labels).filter((word) => word !== 'creature' && labels[word].pointName)
+function resultChips(d, s) {
+  const attached = [...new Set(d.labels?.map((t) => t.word))]
+  const kind = attached.includes(s.kind) ? '' : '<b>' + esc(s.kind) + '</b>'
+  const links = attached.map(
+    (word) =>
+      `<button class="plain labelLink" data-cmd="labels" data-label="${word}" aria-label="Edit ${word} label">${labelMark(word)}${word}${icon('edit')}</button>`,
+  )
+  return kind + links.join('') + s.traits.map((v) => '<b>' + esc(v) + '</b>').join('')
+}
+function resultMessage(d, joints, clips) {
+  const powered = joints + ' powered ' + (joints === 1 ? 'joint' : 'joints')
+  if (tag(d, 'creature'))
+    return joints
+      ? powered + ' · ' + clips + (clips === 1 ? ' clip' : ' clips')
+      : 'Rigid creature · Can walk and jump'
+  const word = ['launcher', 'swingable', 'ball', 'throwable', 'holdable', 'target', 'projectile'].find((w) =>
+    tag(d, w),
+  )
+  return word ? labels[word].hint : joints ? powered : 'Ordinary cardboard'
+}
 const line = (key, txt) => `<button class="plain" data-mark="${key}">${esc(txt)}</button>`
 const instructions = 'Drag to orbit · Scroll to zoom'
+
+// Keep names close to their marks as the model turns. Measure the whole
+// set before positioning any text, so each orbit needs only one layout.
+function placeCaptions(svg, marks, occupied, w, h) {
+  const captions = [...svg.querySelectorAll('.caption')]
+  const widths = captions.map((el) => el.getComputedTextLength() / 2 + 4)
+  captions.forEach((el, i) => {
+    const mark = marks[i]
+    const half = widths[i]
+    const x = Math.max(half, Math.min(w - half, mark.x))
+    for (const dy of [-18, 18, -38, 38]) {
+      const y = mark.y + dy
+      if (y < 10 || y > h - 10) continue
+      if (occupied.some((b) => Math.abs(x - b.x) < half + b.half && Math.abs(y - b.y) < 10 + b.height))
+        continue
+      occupied.push({ x, y, half, height: 10 })
+      el.setAttribute('x', x)
+      el.setAttribute('y', y + 5)
+      return
+    }
+    // A crowded view still has selectable pins and the full parts list.
+    el.remove()
+  })
+}
 
 export class Description {
   constructor(e) {
@@ -106,7 +136,7 @@ export class Description {
     $('#applyWords').innerHTML = (same ? 'Detect again' : 'Bring to life') + icon('arrow')
   }
   stop() {
-    this.pause()
+    this.previewing = false
     this.picking = null
     this.tuning = false
     this.suggestion = null
@@ -114,9 +144,8 @@ export class Description {
     $('#guideMap').replaceChildren()
   }
   pause() {
-    cancelAnimationFrame(this.raf)
-    this.playing = false
-    if ($('#testMotion')) $('#testMotion').innerHTML = icon('play') + ' Preview'
+    this.e.animator.stop()
+    this.previewing = false
   }
   cancel() {
     if (this.picking) {
@@ -171,6 +200,12 @@ export class Description {
       s = d.description,
       t = tag(d, 'creature')
     this.suggestion = null
+    const hasTools = tools.some((w) => tag(d, w))
+    if (!s || (!t && !hasTools) || this.profile !== t?.profile) {
+      this.tuning = false
+      this.role = null
+    }
+    this.profile = t?.profile
     $('#answer').value = s?.text ?? ''
     this.changed()
     this.hint()
@@ -190,37 +225,12 @@ export class Description {
       const next = suggestCreases(d, s.kind)
       if (next !== d) this.suggestion = compile(next).hinges.slice(d.folds.length)
     }
-    const labels = [...new Set(d.labels?.map((t) => t.word) ?? [])]
     const clips = (d.clips ?? [])
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => c.frames.some((row) => row.some((v, i) => v != null && d.folds[i].hinge?.powered)))
     const weapon = tag(d, 'launcher')
-    const hasTools = weapon || tag(d, 'holdable') || tag(d, 'target')
-    const tags = [
-      Object.hasOwn(names, s.kind) ? names[s.kind] : 'Object',
-      ...labels.filter((w) => w !== s.kind),
-      ...s.traits,
-    ]
     const nJoints = d.folds.filter((f) => f.hinge?.powered).length
-    const message = t
-      ? nJoints
-        ? nJoints + ' powered ' + (nJoints === 1 ? 'joint' : 'joints') + ' · ' + clips.length + ' clips'
-        : 'Rigid creature · Can walk and jump'
-      : weapon
-        ? 'Press X on the table to fire.'
-        : tag(d, 'swingable')
-          ? 'Pick up with G and swing with F.'
-          : tag(d, 'ball') || tag(d, 'throwable')
-            ? 'Pick up with G and throw with F.'
-            : tag(d, 'holdable')
-              ? 'Pick it up with G as a creature.'
-              : tag(d, 'target')
-                ? 'Throwables can aim here. Adjust parts to move the aim point.'
-                : tag(d, 'projectile')
-                  ? 'Save to use as a payload.'
-                  : nJoints
-                    ? nJoints + ' powered joints'
-                    : 'Ordinary cardboard'
+    const message = resultMessage(d, nJoints, clips.length)
     result.innerHTML = `
       ${
         this.suggestion
@@ -228,9 +238,9 @@ export class Description {
       <div class="row"><button id="suggest" class="primary">Add creases</button><button class="plain" id="decline">${d.folds.length ? 'Keep mine' : 'Keep rigid'}</button></div></article>`
           : ''
       }
-      <div class="wordChips">${tags.map((w) => '<b>' + esc(w) + '</b>').join('')}</div>
+      <div class="wordChips">${resultChips(d, s)}</div>
       <strong>${message}</strong>
-      ${t ? '<p>' + (defaultBehaviour(t, d) === 'off' ? 'AI off' : 'AI on') + ' · Change on the table or in Labels.</p>' : ''}
+      ${t ? '<p>' + (defaultBehaviour(t, d) === 'off' ? 'AI off' : 'AI on') + ' · Select Creature to change the default.</p>' : ''}
       ${
         clips.length
           ? `<div class="row"><select id="motionChoice" class="propsSelect" aria-label="Preview animation">${clips.map(({ c, i }) => `<option value="${i}">${esc(c.name)}</option>`).join('')}</select>
@@ -245,7 +255,7 @@ export class Description {
       ${t && !nJoints && !this.suggestion && !s.traits.includes('still') ? '<p>Keep it rigid or draw creases where the limbs should bend. Use Adjust parts to assign joints.</p><button class="plain" data-cmd="another">Draw creases</button>' : ''}
       ${
         t || hasTools
-          ? `<button id="partsToggle" class="plain">${icon('settings')} Adjust parts ${icon('down')}</button>
+          ? `<button id="partsToggle" class="plain" aria-controls="partEditor" aria-expanded="${!!this.tuning}">${icon('settings')} Adjust parts ${icon('down')}</button>
       <article id="partEditor" hidden><p>Choose a part, then click its position on the model.</p>
       <div class="wordChips">${
         t
@@ -254,9 +264,7 @@ export class Description {
               .join('')
           : ''
       }
-      ${Object.entries(tools)
-        .map(([k, v]) => (tag(d, k) ? line(k, v) : ''))
-        .join('')}
+      ${tools.map((k) => (tag(d, k) ? line(k, labels[k].pointName) : '')).join('')}
       ${weapon && loads(d, weapon.piece, this.e.model).length ? line('projectile', 'Projectile') : ''}</div>
       ${
         t && d.folds.length
@@ -279,14 +287,17 @@ export class Description {
       }
     }
     if ($('#testMotion')) {
-      $('#motionChoice').value = clips.find((x) => x.c.state === 'walk')?.i ?? clips[0].i
-      $('#motionChoice').onchange = () => this.play()
-      $('#testMotion').onclick = () => {
-        if (this.playing) {
-          this.pause()
-          this.render()
-        } else this.play()
+      const a = this.e.animator
+      const selected = this.lastAnswer === s && clips.find(({ i }) => i === a.index)
+      if (!selected) a.select(clips.find(({ c }) => c.state === 'walk')?.i ?? clips[0].i)
+      this.lastAnswer = s
+      $('#motionChoice').value = a.index
+      $('#motionChoice').onchange = (ev) => {
+        a.select(+ev.target.value)
+        this.play()
       }
+      $('#testMotion').onclick = () => this.play()
+      a.playButtons()
     }
     if (weapon) result.querySelector('[data-ammo]').onclick = () => choosePayload(this.e, weapon)
     if ($('#launcherPiece'))
@@ -326,13 +337,14 @@ export class Description {
     this.picking = null
     $('#partEditor').hidden = !on
     $('#partsToggle').classList.toggle('active', on)
+    $('#partsToggle').setAttribute('aria-expanded', on)
     this.hint()
     this.render()
     if (on) $('#partEditor').scrollIntoView({ block: 'nearest' })
   }
   hint() {
     $('#previewHint').textContent = this.picking
-      ? 'Click the ' + (tools[this.picking] ?? this.picking) + ' · Esc to cancel'
+      ? 'Click the ' + (labels[this.picking]?.pointName ?? this.picking) + ' · Esc to cancel'
       : instructions
     for (const btn of document.querySelectorAll('[data-mark]'))
       btn.classList.toggle('active', btn.dataset.mark === this.picking)
@@ -355,14 +367,14 @@ export class Description {
         return toast('Choose a separate piece for the projectile.')
       return this.e.commit(setPayload(d, weapon, { ammo: null, ammoPiece: panel.piece }))
     }
-    const mark = { ...anchorAt(model, panel, point), manual: true }
-    if (!tools[key]) {
+    if (!tools.includes(key)) {
+      const mark = { ...anchorAt(model, panel, point), manual: true }
       const t = tag(d, 'creature')
       this.apply({ parts: { ...t.parts, [key]: mark }, ammo: tag(d, 'launcher')?.ammo }, false)
       return
     }
     const sheet = key === 'launcher' && panel.piece !== tag(d, key).piece ? assignLauncher(d, panel.piece) : d
-    const r = rig(sheet),
+    const r = this.e.preview.labelRig(),
       label = tag(sheet, key)
     const dir = new Vector3(0, 0, -1).applyQuaternion(direction(label))
     if (key === 'launcher') {
@@ -385,77 +397,34 @@ export class Description {
     })
   }
   play() {
-    this.pause()
     if (this.tuning) this.toggleParts(false)
-    const { d, model, preview } = this.e
-    const clip = d.clips[+$('#motionChoice').value]
-    this.playing = true
-    $('#testMotion').innerHTML = icon('pause') + ' Pause'
-    let start
-    const tick = (now) => {
-      if (!this.playing) return
-      start ??= now
-      const time = (now - start) / 1000
-      const angles = sample(clip, time, d.folds)
-      try {
-        const m = poseFrame(
-          {
-            ...d,
-            folds: d.folds.map((f, i) =>
-              angles[i] != null && f.hinge?.powered ? { ...f, angle: angles[i] } : f,
-            ),
-          },
-          model,
-        )
-        preview.show(d, m, -1)
-      } catch (error) {
-        this.pause()
-        toast(error.message)
-        return
-      }
-      if (!clip.loop && time >= clip.duration) this.pause()
-      else this.raf = requestAnimationFrame(tick)
-    }
-    this.raf = requestAnimationFrame(tick)
+    this.previewing = true
+    this.e.animator.play()
   }
   render() {
+    if (this.suggestion && !this.e.animator.playing) this.previewing = false
+    if (this.previewing) return this.e.animator.preview()
     const { d, model, preview } = this.e
-    preview.show(d, model, -1)
-    if (this.tuning && d.labels) {
-      let r
-      try {
-        r = rig(d)
-      } catch (err) {
-        toast(err.message)
-        return
-      }
-      for (const t of d.labels) {
-        if (!t.point) continue
-        const origin = new Vector3(...t.point).add(r.groups[partFor(r, t)].position)
-        preview.marker(origin, new Vector3(0, 0, -1).applyQuaternion(direction(t)), t.word)
-      }
-      preview.draw()
-    }
+    preview.show(d, model, -1, this.tuning)
   }
-  overlay(w, h) {
+  overlay({ w, h, project, path }) {
     const svg = $('#guideMap'),
-      { preview, model, d } = this.e
+      { model, d } = this.e
     svg.replaceChildren()
-    if (this.playing || (!this.suggestion && !this.tuning)) return
-    const project = (v) => {
-      const a = v.clone().add(preview.mesh.position).project(preview.camera)
-      return [((1 + a.x) * w) / 2, ((1 - a.y) * h) / 2]
-    }
+    if (this.previewing || (!this.suggestion && !this.tuning)) return
+    const occupied = []
+    const marks = []
+    const role = this.tuning && !this.picking && $('#jointRole')?.value
     let html = ''
     for (const [i, seams] of (this.tuning ? model.hinges : this.suggestion).entries()) {
-      for (const {
-        line: [a, b],
-      } of seams) {
-        const [x, y] = project(a.clone().lerp(b, 0.5))
-        const on = this.tuning && d.folds[i]?.role === $('#jointRole')?.value
-        html += `<path d="M${project(a)} L${project(b)}"/>`
-        if (this.tuning && !this.picking && $('#jointRole'))
+      for (const { line } of seams) {
+        html += `<path d="${path(line.map(project))}"/>`
+        if (role) {
+          const { x, y } = project(line[0].clone().lerp(line[1], 0.5))
+          occupied.push({ x, y, half: 13, height: 13 })
+          const on = d.folds[i]?.role === role
           html += `<g data-pin="${i}" transform="translate(${x} ${y})"><circle r="12" fill="${on ? '#84f5d7' : '#ffbf56'}"/><text y="4">${i + 1}</text></g>`
+        }
       }
     }
     if (this.tuning) {
@@ -463,16 +432,19 @@ export class Description {
       const panel = model.pieces[projectile]?.panels[0]
       if (panel) {
         const point = worldPoint(model, { piece: projectile, anchor: interior(panel) })
-        const [x, y] = project(point)
-        html += `<text class="caption" x="${x}" y="${y - 20}">Projectile · Piece ${projectile + 1}</text>`
+        marks.push(project(point))
+        html += `<text class="caption">Projectile · Piece ${projectile + 1}</text>`
       }
       for (const [name, mark] of Object.entries(tag(d, 'creature')?.parts ?? {})) {
         const p = worldPoint(model, mark)
         if (!p) continue
-        const [x, y] = project(p)
-        html += `<g transform="translate(${x} ${y})"><circle r="5" fill="#a6ffe3"/><text class="caption" y="-11">${esc(name)}</text></g>`
+        const { x, y } = project(p)
+        marks.push({ x, y })
+        occupied.push({ x, y, half: 6, height: 6 })
+        html += `<circle cx="${x}" cy="${y}" r="5" fill="#a6ffe3"/><text class="caption">${esc(name)}</text>`
       }
     }
     svg.innerHTML = html
+    if (marks.length) placeCaptions(svg, marks, occupied, w, h)
   }
 }

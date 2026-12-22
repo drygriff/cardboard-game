@@ -140,24 +140,60 @@ function flutes() {
   edge = new T.MeshStandardMaterial({ map: texture(c, true), roughness: 1, side: T.DoubleSide })
   return edge
 }
-export function objectMesh(d, model, material) {
-  const box = atlas(d.paper)
-  const faces = new T.BufferGeometry(),
-    pos = [],
-    uv = [],
-    sides = [],
-    edgeUV = []
-  for (const panel of model.panels) {
-    const { xyz, normal, tri, points, poly } = panel
-    const offset = normal.clone().multiplyScalar(model.thickness / 2)
-    const face = (i, dir) => xyz[i].clone().addScaledVector(offset, dir)
+// Preview.hit maps triangle indices back to panels. Keep the two faces of
+// each triangle together, followed by the edge strips of all the panels.
+export function objectGeometry(box, model) {
+  const faces = new T.BufferGeometry()
+  const flat = model.panels.reduce((n, p) => n + p.tri.length * 2, 0)
+  const sides = model.panels.reduce((n, p) => n + p.points.length * 6, 0)
+  faces.setAttribute('position', new T.Float32BufferAttribute((flat + sides) * 3, 3))
+  faces.setAttribute('uv', new T.Float32BufferAttribute((flat + sides) * 2, 2))
+  faces.addGroup(0, flat, 0)
+  faces.addGroup(flat, sides, 1)
+  writeVertices(faces, model, box)
+  return faces
+}
+// poseFrame shares immutable panel topology. A fresh compile, even with the
+// same vertex count, can change the winding, holes or printed coordinates.
+export function updatePose(geometry, previous, model) {
+  if (previous === model) return true
+  if (
+    !previous ||
+    previous.scale !== model.scale ||
+    previous.thickness !== model.thickness ||
+    previous.panels.length !== model.panels.length ||
+    model.panels.some((p, i) => p.tri !== previous.panels[i].tri || p.poly !== previous.panels[i].poly)
+  )
+    return false
+  writeVertices(geometry, model)
+  return true
+}
+const winding = [2, 1, 0, 0, 1, 2]
+function writeVertices(geometry, model, box) {
+  const { position, uv } = geometry.attributes
+  const offset = new T.Vector3()
+  let face = 0,
+    side = geometry.groups[1].start
+  for (const { xyz, normal, tri, points, poly } of model.panels) {
+    offset.copy(normal).multiplyScalar(model.thickness / 2)
+    const vertex = (i, j, dir) => {
+      const { x, y, z } = xyz[j]
+      position.setXYZ(i, x + dir * offset.x, y + dir * offset.y, z + dir * offset.z)
+    }
+    const edgeVertex = (j, dir, u) => {
+      vertex(side, j, dir)
+      if (box) uv.setXY(side, u, dir === 1 ? 1 : 0)
+      side++
+    }
     for (let i = 0; i < tri.length; i += 3)
-      for (const dir of [1, -1]) {
-        for (const k of dir > 0 ? [2, 1, 0] : [0, 1, 2]) {
-          const j = tri[i + k]
-          pos.push(...face(j, dir).toArray())
-          uv.push((points[j][0] - box.left) / box.size, 1 - (points[j][1] - box.top) / box.size)
+      for (let k = 0; k < winding.length; k++) {
+        const j = tri[i + winding[k]]
+        vertex(face, j, k < 3 ? 1 : -1)
+        if (box) {
+          const [x, y] = points[j]
+          uv.setXY(face, (x - box.left) / box.size, 1 - (y - box.top) / box.size)
         }
+        face++
       }
     let start = 0,
       along = 0
@@ -166,28 +202,26 @@ export function objectMesh(d, model, material) {
       for (let i = 0; i < n; i++) {
         const a = i + start,
           b = start + ((i + 1) % n)
-        const t = along + xyz[a].distanceTo(xyz[b]) / (model.thickness * 4)
-        for (const [j, dir] of [
-          [a, -1],
-          [a, 1],
-          [b, 1],
-          [a, -1],
-          [b, 1],
-          [b, -1],
-        ]) {
-          sides.push(...face(j, dir).toArray())
-          edgeUV.push(j === a ? along : t, dir === 1 ? 1 : 0)
-        }
-        along = t
+        const end = box ? along + xyz[a].distanceTo(xyz[b]) / (model.thickness * 4) : 0
+        edgeVertex(a, -1, along)
+        edgeVertex(a, 1, along)
+        edgeVertex(b, 1, end)
+        edgeVertex(a, -1, along)
+        edgeVertex(b, 1, end)
+        edgeVertex(b, -1, end)
+        along = end
       }
       start += n
     }
   }
-  faces.setAttribute('position', new T.Float32BufferAttribute(pos.concat(sides), 3))
-  faces.setAttribute('uv', new T.Float32BufferAttribute(uv.concat(edgeUV), 2))
-  faces.addGroup(0, pos.length / 3, 0)
-  faces.addGroup(pos.length / 3, sides.length / 3, 1)
-  faces.computeVertexNormals()
+  position.needsUpdate = true
+  geometry.computeVertexNormals()
+  if (geometry.boundingBox) geometry.computeBoundingBox()
+  if (geometry.boundingSphere) geometry.computeBoundingSphere()
+}
+export function objectMesh(d, model, material) {
+  const box = atlas(d.paper)
+  const faces = objectGeometry(box, model)
   const paper = material || new T.MeshStandardMaterial({ map: print(d, box), roughness: 1 })
   const mesh = new T.Mesh(faces, [paper, flutes()])
   mesh.castShadow = mesh.receiveShadow = true

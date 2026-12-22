@@ -1,11 +1,9 @@
 import { $, icon, toast } from './icons.js'
 import { escapeText as esc } from './controls.js'
-import { tag } from './motion.js'
-import { readLibrary } from './catalog.js'
+import { tag } from './labels.js'
+import { collections, matching, playable, playCopy, readLibrary, sourceName } from './catalog.js'
 import { Thumbnails } from './thumbnail.js'
 import { currentPayload, loads, pellet, piecePayload, setPayload } from './payload.js'
-import { describe } from './describe.js'
-import { matching } from './library.js'
 
 export function payloadButton({ d, model }, t) {
   const { ammo, ammoPiece } = currentPayload(d, t, model)
@@ -25,8 +23,8 @@ export function choosePayload(editor, weapon) {
     <button type="button" class="plain" aria-label="Close">${icon('close')}</button></header>
     <div class="payloadTabs">
       <button class="plain" data-source="sheet">This build</button>
-      <button class="plain" data-source="mine">My designs</button>
-      <button class="plain" data-source="builtins">Built-in</button>
+      <button class="plain" data-source="mine">${collections.mine}</button>
+      <button class="plain" data-source="builtins">${collections.builtins}</button>
     </div>
     <input type="search" placeholder="Search by name, folder or label" aria-label="Search payloads">
     <div id="payloadCards"></div>
@@ -67,8 +65,9 @@ export function choosePayload(editor, weapon) {
       scope === 'sheet'
         ? 'A selected piece stays editable here. It appears on the table when you fire.'
         : 'The launcher keeps a copy. Designs with launchers cannot be used as ammunition.'
-    const query = search.value.trim().toLowerCase()
-    for (const { design, folder, piece, example } of matching(list, [], 'all', query)) {
+    const query = search.value.trim()
+    for (const entry of matching(list, query)) {
+      const { design, piece } = entry
       if (tag(design, 'launcher')) continue
       const b = document.createElement('button')
       b.type = 'button'
@@ -77,17 +76,12 @@ export function choosePayload(editor, weapon) {
       const selected =
         piece != null
           ? piece === active.ammoPiece
-          : active.ammo?.name === design.name && snapshot === JSON.stringify(design)
+          : active.ammo?.name === design.name && snapshot === JSON.stringify(playable(entry))
       b.setAttribute('aria-pressed', selected)
-      b.innerHTML = `<span class="thumb"><img alt=""></span><strong>${esc(design.name)}</strong><small>${esc(folder || (scope === 'mine' ? 'My designs' : 'Built-in'))}</small>`
+      b.innerHTML = `<span class="thumb"><img alt=""></span><strong>${esc(design.name)}</strong><small>${esc(sourceName(entry))}</small>`
       b.onclick = () => {
         try {
-          const ammo =
-            piece != null
-              ? null
-              : ['person', 'dog'].includes(example)
-                ? describe(design, example)
-                : structuredClone(design)
+          const ammo = piece != null ? null : playCopy(entry)
           if (editor.commit(setPayload(d, weapon, { ammo, ammoPiece: piece }))) dialog.close()
         } catch (error) {
           note.textContent = error.message

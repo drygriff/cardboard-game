@@ -1,3 +1,4 @@
+import { limitAngle } from './hinges.js'
 import { smartButton, foldTools, hingeUI, wireHinge, configureMode, positionValues } from './folding.js'
 import { CutSelection, selectionUI } from './selection.js'
 import { snapCut } from './snapping.js'
@@ -6,11 +7,25 @@ import { sensitivity } from './settings.js'
 import { $, icon, toast } from './icons.js'
 import { Colours, colourUI } from './colours.js'
 import { Preview } from './preview.js'
-import { sheet, rect, oval, clamp, simplify, round, dist, cut, slit, inside, compile } from './pattern.js'
+import {
+  validate,
+  sheet,
+  rect,
+  oval,
+  clamp,
+  simplify,
+  round,
+  dist,
+  cut,
+  slit,
+  inside,
+  compile,
+} from './pattern.js'
 import { DesignLibrary, libraryUI } from './library.js'
 import { timelineUI } from './timeline.js'
 import { jointUI, wireScene, changeAngle } from './joints.js'
 import { Description, describeUI } from './describe-ui.js'
+import { LabelEditor } from './labels-ui.js'
 import { Animator } from './animator.js'
 import { regular } from './shapes.js'
 import { filterFolds, withIdle } from './motion.js'
@@ -203,6 +218,7 @@ export class Editor {
     this.multi = false
     this.showJoints = true
     wireScene(this)
+    this.labelEditor = new LabelEditor(this)
     this.animator = new Animator(this)
     this.description = new Description(this)
     this.library = new DesignLibrary(this)
@@ -298,7 +314,7 @@ export class Editor {
     this.preview.reset()
     if (this.d.stand) this.preview.pitch = 0.37
     this.fit()
-    this.tab(false)
+    this.tab('pattern')
   }
   close(placed = false) {
     if (!this.id) {
@@ -358,44 +374,59 @@ export class Editor {
   changeAngle(i, value, snap) {
     changeAngle(this, i, value, snap)
   }
-  tab(folded, animate = false, labels = false, describe = false) {
-    this.description.stop()
-    this.describing = describe
-    $('#advanced').open = false
-    $('#advanced summary').classList.toggle('active', labels || animate)
-    $('#advanced summary').firstChild.textContent = labels ? 'Labels ' : animate ? 'Animate ' : 'Advanced '
-    stage.classList.toggle('describing', describe)
-    stage.classList.toggle('bending', folded && !animate && !labels && !describe)
-    $('#description').hidden = !describe
-    $s('.steps [data-cmd=describe]').classList.toggle('active', describe)
-    if (describe) this.arranging = false
-    this.labelling = labels
-    stage.classList.toggle('labelling', labels)
-    $('#timeline').hidden = true
-    $s('.steps [data-cmd=labels]').classList.toggle('active', labels)
-    if (labels) this.arranging = false
+  get folded() {
+    return this.page !== 'pattern'
+  }
+  get animating() {
+    return this.page === 'animate'
+  }
+  get describing() {
+    return this.page === 'describe'
+  }
+  get labelling() {
+    return this.page === 'labels'
+  }
+  tab(page, word) {
     this.animator.stop()
-    this.animating = animate
-    if (animate) this.arranging = false
-    stage.classList.toggle('animating', animate)
-    $('#motion').hidden = !animate && !labels
-    $s('.steps [data-cmd=animate]').classList.toggle('active', animate)
-    $s('.properties').scrollTop = 0
-    this.cancel()
-    this.animator.picking = null
+    this.description.stop()
+    this.labelEditor.picking = null
     this.glueMode = null
-    if (!labels && !animate && !describe && folded && !this.folded)
-      this.arranging = this.d.paper.length > 1 && !this.d.folds.length
-    this.folded = folded
-    stage.classList.toggle('folded', folded)
-    $s('.steps [data-cmd="pattern"]').classList.toggle('active', !folded)
-    $s('.steps [data-cmd="folds"]').classList.toggle('active', folded && !animate && !labels && !describe)
+    this.cancel()
+    if (page === 'folds' && !this.folded) this.arranging = this.d.paper.length > 1 && !this.d.folds.length
+    if (page !== 'folds') this.arranging = false
+    this.page = page
+    const advanced = this.labelling || this.animating
+    $('#advanced').open = false
+    $('#advanced summary').classList.toggle('active', advanced)
+    $('#advanced summary').firstChild.textContent = this.labelling
+      ? 'Labels '
+      : this.animating
+        ? 'Animate '
+        : 'Advanced '
+    for (const btn of stage.querySelectorAll('.steps [data-cmd]')) {
+      const active = btn.dataset.cmd === page
+      btn.classList.toggle('active', active)
+      btn.setAttribute('aria-pressed', active)
+    }
+    stage.classList.toggle('folded', this.folded)
+    stage.classList.toggle('bending', page === 'folds')
+    stage.classList.toggle('describing', this.describing)
+    stage.classList.toggle('labelling', this.labelling)
+    stage.classList.toggle('animating', this.animating)
+    $('#description').hidden = !this.describing
+    $('#timeline').hidden = true
+    $('#motion').hidden = !advanced
+    $s('.properties').scrollTop = 0
+    if (this.labelling) this.labelEditor.open = this.d.labels?.findIndex((t) => t.word === word)
     this.refresh()
+    if (this.labelling && word) this.labelEditor.reveal()
   }
   options() {
+    configureMode(this)
+    $s('[data-cmd=copy]').hidden = !this.id
+    if (this.folded) return
     this.selection.render()
     this.colours.render()
-    configureMode(this)
     for (const [key, value] of Object.entries({
       draw: this.tool,
       mode: this.mode,
@@ -436,7 +467,6 @@ export class Editor {
     $s('[data-cmd=eraseAll]').hidden = !['erase', 'fold'].includes(this.tool) || !this.d.folds.length
     $s('[data-cmd=finish]').hidden = this.tool !== 'poly'
     $s('#cutOptions [data-cmd=folds]').hidden = !this.d.folds.length
-    $s('[data-cmd=copy]').hidden = !this.id
     $s('.hint').textContent =
       this.d.paper.length > this.model.links.length + 1
         ? 'Loose cuts move independently. Arrange & glue them in Fold.'
@@ -449,6 +479,9 @@ export class Editor {
     $('#size').value = this.d.scale
     $s('.objectOptions output').value = Math.round(this.d.scale * 100) + '%'
     $('#stand').checked = this.d.stand
+    $s('[data-cmd=undo]').disabled = !this.history.length
+    $s('[data-cmd=redo]').disabled = !this.future.length
+    if (this.page !== 'folds' || this.arranging) return
     for (const [i, f] of this.d.folds.entries()) {
       const row = $s('[data-fold="' + i + '"]')
       if (!row) continue
@@ -463,8 +496,6 @@ export class Editor {
       for (const el of row.querySelectorAll('[data-h][type=number]'))
         if (el !== document.activeElement && f.hinge) el.value = f.hinge[el.dataset.h]
     }
-    $s('[data-cmd=undo]').disabled = !this.history.length
-    $s('[data-cmd=redo]').disabled = !this.future.length
   }
   refresh() {
     $('#title').value = this.d.name
@@ -479,12 +510,15 @@ export class Editor {
     }
     this.options()
     if (this.describing) this.description.refresh()
-    if (this.animating || this.labelling) {
-      $('#previewHint').textContent = this.labelling
-        ? 'Drag to orbit · Scroll to zoom'
-        : 'Drag a flap to key · Shift-click to select · Right drag to orbit'
+    else if (this.labelling) this.labelEditor.refresh()
+    else if (this.animating) {
+      $('#previewHint').textContent = 'Drag a flap to key · Shift-click to select · Right drag to orbit'
       this.animator.refresh()
-    }
+    } else if (this.page === 'folds' && !this.arranging) this.foldRows()
+    this.values()
+    this.render()
+  }
+  foldRows() {
     foldList(
       this,
       this.d.folds.map(
@@ -524,18 +558,16 @@ export class Editor {
         }
       }
     }
-    this.values()
-    this.render()
   }
   angle(i, angle) {
-    const h = this.d.folds[i].hinge
-    angle = clamp(angle, h?.min ?? -180, h?.max ?? 180)
+    angle = limitAngle(this.d.folds[i], angle)
     return { ...this.d, folds: this.d.folds.map((f, j) => (i === j ? { ...f, angle } : f)) }
   }
   render() {
-    this.draw()
     if (this.describing) return this.description.render()
-    if (this.animating || this.labelling) return this.animator.preview()
+    if (this.animating) return this.animator.preview()
+    if (this.labelling) return this.preview.show(this.d, this.model, -1, this.labelEditor.picking == null)
+    if (!this.folded) this.draw()
     this.preview.show(this.d, this.model, this.folded ? -1 : this.tool === 'fold' ? this.active : -1)
   }
   record(d) {
@@ -545,7 +577,11 @@ export class Editor {
   }
   adjust(next) {
     try {
-      const model = next.folds === this.d.folds && next.clips !== this.d.clips ? this.model : compile(next)
+      // A clip or label edit cannot change the mesh. Still check the saved values.
+      let model = this.model
+      if (next.folds === this.d.folds && (next.clips !== this.d.clips || next.labels !== this.d.labels))
+        validate(next)
+      else model = compile(next)
       this.adjusting ??= this.d
       this.d = next
       this.model = model
@@ -991,8 +1027,17 @@ export class Editor {
     }
   }
   key(e) {
-    if (stage.querySelector('dialog[open]')) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
+    const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'
+    if (save) e.preventDefault()
+    if (stage.querySelector('dialog[open]')) return
+    if (save) {
+      if (e.target.matches('input')) e.target.blur()
+      if (!e.repeat) this.library.save()
+      return
+    }
+    if (e.key === 'Escape' && $('#advanced').open) {
+      $('#advanced').open = false
+      $('#advanced summary').focus()
       return
     }
     if (e.key === 'Escape' && $s('.cutMenu:not([hidden])')) return menus()
@@ -1000,7 +1045,7 @@ export class Editor {
       e.target.blur()
       return
     }
-    if (e.target.matches('input') && e.key !== 'Enter' && !(e.ctrlKey && e.key === 's')) return
+    if (e.target.matches('input') && e.key !== 'Enter') return
     if (
       this.animating &&
       !$('#timeline').hidden &&
@@ -1048,7 +1093,7 @@ export class Editor {
     }
     if (e.key === 'Escape') {
       if (this.describing && this.description.cancel()) return
-      if (this.animator.picking) return this.refresh()
+      if (this.labelling && this.labelEditor.cancel()) return
       if (this.glueMode) {
         this.glueMode = null
         configureMode(this)
@@ -1064,10 +1109,9 @@ export class Editor {
     }
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase()
-      if (['z', 'y', 's'].includes(k)) {
+      if (['z', 'y'].includes(k)) {
         e.preventDefault()
-        if (k === 's') this.library.save()
-        else this.undo(k === 'y' || e.shiftKey)
+        this.undo(k === 'y' || e.shiftKey)
       }
     }
   }
@@ -1095,15 +1139,11 @@ export class Editor {
       return
     }
     const i = Number(btn.closest('.foldRow')?.dataset.fold)
-    if (
-      this.describing &&
-      ['save', 'place', 'copy', 'animate', 'labels'].includes(cmd) &&
-      !this.description.flush()
-    )
+    if (this.describing && ['place', 'copy', 'animate', 'labels'].includes(cmd) && !this.description.flush())
       return
     switch (cmd) {
       case 'describe':
-        this.tab(true, false, false, true)
+        this.tab('describe')
         $('#answer').focus()
         $('#answer').select()
         break
@@ -1125,18 +1165,14 @@ export class Editor {
         this.close()
         break
       case 'labels':
-        this.tab(true, false, true)
-        break
       case 'animate':
-        this.tab(true, true)
-        break
       case 'folds':
       case 'pattern':
-        this.tab(cmd === 'folds')
+        this.tab(cmd, btn.dataset.label)
         break
       case 'another':
         this.tool = 'fold'
-        this.tab(false)
+        this.tab('pattern')
         break
       case 'finish':
         this.finishPoly()
@@ -1151,7 +1187,7 @@ export class Editor {
         this.animator.reset()
         this.commit(sheet(), true, {})
         this.fit()
-        this.tab(false)
+        this.tab('pattern')
         break
       case 'fit':
         this.fit()
@@ -1178,7 +1214,7 @@ export class Editor {
           ...this.d,
           folds: this.d.folds.map((f) => ({
             ...f,
-            angle: clamp(0, f.hinge?.min ?? -180, f.hinge?.max ?? 180),
+            angle: limitAngle(f, 0),
           })),
         })
         break

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { canvas, texture } from './material.js'
 import { partFor } from './creatures.js'
-import { tag } from './motion.js'
+import { tag } from './labels.js'
 
 // Paint the marker on the mat. It never participates in picking or physics.
 function markerMaterial(color, live) {
@@ -28,12 +28,13 @@ function markerMaterial(color, live) {
 const ring = new T.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2)
 const dot = new T.CircleGeometry(0.045, 12).rotateX(-Math.PI / 2)
 const trail = new T.MeshBasicMaterial({ color: 0xfff6cd })
-const live = markerMaterial('#9fffe3', true)
-const fixed = markerMaterial('#ffcb36', false)
+let live, fixed
 const transform = new T.Matrix4()
 
 export class GuideMarker extends T.Mesh {
   constructor(design) {
+    live ??= markerMaterial('#9fffe3', true)
+    fixed ??= markerMaterial('#ffcb36', false)
     super(ring, live)
     const label = tag(design.d, 'creature')
     this.origin = design.parts[partFor(design.model, label.parts?.torso ?? label)].mesh.position

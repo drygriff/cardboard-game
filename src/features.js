@@ -1,3 +1,4 @@
+import { pointLimit, directionFields } from './labels.js'
 import { Vector3, Triangle, Box3 } from 'three'
 import { compile, inside, clamp } from './pattern.js'
 import { silhouette } from './silhouette.js'
@@ -175,16 +176,26 @@ export function range(g, axis) {
     hi = Math.max(...coords)
   return (pt) => (pt.v.dot(axis) - lo) / Math.max(0.0001, hi - lo)
 }
-export function pointLabel(g, model, hit, direction, offset = 0) {
+export function bindPoint(m, model, hit, direction, offset = 0) {
   const { p, v } = hit
-  const bind = anchorAt(g.m, p, v)
-  const group = model.groups.find((a) => a.panels.some((b) => b.panelIndex === g.m.panels.indexOf(p)))
-  const point = v.clone().addScaledVector(direction, offset).sub(group.position)
+  const bind = anchorAt(m, p, v)
+  const group = model.groups.find((a) => a.panels.some((b) => b.panelIndex === m.panels.indexOf(p)))
+  const point = v.clone().sub(group.position)
+  if (offset) point.addScaledVector(direction, offset)
   return {
     ...bind,
-    point: point.toArray().map((n) => clamp(+n.toFixed(4), -12, 12)),
+    point: point.toArray().map((n) => clamp(+n.toFixed(4), -pointLimit, pointLimit)),
+  }
+}
+export function pointLabel(g, model, hit, direction, offset = 0) {
+  return {
+    ...bindPoint(g.m, model, hit, direction, offset),
     yaw: (Math.atan2(-direction.x, -direction.z) * 180) / Math.PI,
-    pitch: clamp((Math.asin(clamp(direction.y, -1, 1)) * 180) / Math.PI, -85, 85),
+    pitch: clamp(
+      (Math.asin(clamp(direction.y, -1, 1)) * 180) / Math.PI,
+      directionFields.pitch.min,
+      directionFields.pitch.max,
+    ),
   }
 }
 // Prefer the centre of a cut opening. Bind to the material on its rim

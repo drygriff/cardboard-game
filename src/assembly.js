@@ -1,6 +1,6 @@
 import clip from 'polygon-clipping'
 import { Box3, Quaternion, Vector3 } from 'three'
-import { compile, inside, pack } from './pattern.js'
+import { compile, inside, pack, poseFrame, validate } from './pattern.js'
 
 export const midpoint = (h) => (h.min + h.max) / 2
 export function bounds(panels, thickness = 0) {
@@ -16,10 +16,16 @@ export function bounds(panels, thickness = 0) {
 // Rapier uses the same local axis on both sides of a revolute joint.
 // Build local shapes at the midpoint of each allowed arc, then pose each
 // body at the edited angle. This also handles arcs crossing the ±180° seam.
-export function rig(d) {
-  const initial = compile(d)
+// Pass an existing pose only for the same sheet, layout and fold angles.
+// Adding motors changes hinge metadata, never the split or triangulation.
+export function rig(d, initial) {
+  if (initial) validate(d)
+  else initial = compile(d)
   const rest = d.folds.some((f) => f.hinge)
-    ? compile({ ...d, folds: d.folds.map((f) => (f.hinge ? { ...f, angle: midpoint(f.hinge) } : f)) })
+    ? poseFrame(
+        { ...d, folds: d.folds.map((f) => (f.hinge ? { ...f, angle: midpoint(f.hinge) } : f)) },
+        initial,
+      )
     : initial
   const { panels, hinges, links, scale, thickness } = rest
   const set = new Map(panels.map((p) => [p, p]))
@@ -34,8 +40,7 @@ export function rig(d) {
       ids.set(root(p), groups.length)
       groups.push({ panels: [], thickness })
     }
-    p.block = ids.get(root(p))
-    groups[p.block].panels.push(p)
+    groups[ids.get(root(p))].panels.push(p)
   }
   const joints = []
   for (const [i, seams] of hinges.entries()) {
@@ -43,8 +48,8 @@ export function rig(d) {
     if (!hinge) continue
     const seen = new Set()
     for (const { p, q, side, line } of seams) {
-      const a = p.block,
-        b = q.block
+      const a = ids.get(root(p)),
+        b = ids.get(root(q))
       if (a === b) throw Error('This hinge is locked by another fold. Cut a slit to free the flap.')
       const pair = [Math.min(a, b), Math.max(a, b)].join(',')
       if (seen.has(pair)) continue
@@ -60,9 +65,10 @@ export function rig(d) {
     if (root(p) === root(q)) throw Error('These hinges form a closed loop. Cut a slit to free a flap.')
     merge(p, q)
   }
+  const indices = new Map(panels.map((p, i) => [p, i]))
   for (const g of groups) {
     const first = g.panels[0],
-      start = initial.panels[panels.indexOf(first)]
+      start = initial.panels[indices.get(first)]
     const box = bounds(g.panels, thickness)
     const center = box.getCenter(new Vector3())
     g.center = center
@@ -78,7 +84,7 @@ export function rig(d) {
       .sub(initial.center)
     g.panels = g.panels.map((p) => ({
       ...p,
-      panelIndex: panels.indexOf(p),
+      panelIndex: indices.get(p),
       xyz: p.xyz.map((v) => v.clone().sub(center)),
     }))
   }

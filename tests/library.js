@@ -88,7 +88,7 @@ try {
   assert.equal((await state()).entries.length, 9)
   await click('[data-scope=builtins]')
   assert.equal(await p.innerText(card + 'strong'), 'Little cottage')
-  await click('#walker')
+  await click('[aria-label="Open Skitter"]')
   await load()
   await p.fill('#findDesign', 'personal')
   await click(card + '.libAdd')

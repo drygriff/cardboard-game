@@ -1,3 +1,5 @@
+import { limitAngle } from './hinges.js'
+
 // Times are normalized to clip length. Imported v1 clips omit the time array.
 export const timesOf = (c) =>
   c.times ?? c.frames.map((_, i) => i / Math.max(1, c.frames.length - (c.loop ? 0 : 1)))
@@ -73,6 +75,6 @@ export function sample(c, time, folds) {
     if (c.ease === 'smooth') u = u * u * (3 - 2 * u)
     if (c.ease === 'hold') u = 0
     const v = (x ?? f.angle) * (1 - u) + (y ?? f.angle) * u
-    return Math.min(f.hinge?.max ?? 180, Math.max(f.hinge?.min ?? -180, v))
+    return limitAngle(f, v)
   })
 }

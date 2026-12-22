@@ -150,3 +150,23 @@ test('invalid movement settings and poses are rejected before building bodies', 
   d.layout = [null, { pose: [9, 8, 7, 6, 5, 4, 3] }]
   assert.throws(() => rig(d))
 })
+
+test('reusing the compiled pose leaves the sheet untouched and still validates new metadata', () => {
+  for (const design of [sheet(), bonded()]) {
+    const model = compile(design)
+    const before = model.panels.map((p) => p.xyz.map((v) => v.toArray()))
+    const fresh = rig(design)
+    const reused = rig(design, model)
+    assert.deepEqual(
+      reused.groups.map((g) => g.position),
+      fresh.groups.map((g) => g.position),
+    )
+    assert.deepEqual(reused.joints, fresh.joints)
+    assert.deepEqual(
+      model.panels.map((p) => p.xyz.map((v) => v.toArray())),
+      before,
+    )
+    assert.ok(model.panels.every((p) => !('block' in p)))
+    assert.throws(() => rig({ ...design, clips: [{}] }, model))
+  }
+})

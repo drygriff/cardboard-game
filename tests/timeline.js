@@ -9,7 +9,7 @@ const snap = async (n) => {
 try {
   await click('#create')
   await click('[data-cmd=load]')
-  await click('#walker')
+  await click('[aria-label="Open Skitter"]')
   const pose = async (n) => +(await p.inputValue('[aria-label="Pose angle ' + n + '"]'))
   const drag = async (sel, dx, dy = 0) => {
     const b = await p.locator(sel).boundingBox()

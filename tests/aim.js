@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { count } from './util.js'
 import { describe, examplesForDescription } from '../src/describe.js'
-import { tag } from '../src/motion.js'
+import { tag } from '../src/labels.js'
 import { launcherSheet } from './launcher.js'
 
 export async function checkAim(p, host = p) {

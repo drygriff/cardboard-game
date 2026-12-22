@@ -1,6 +1,7 @@
 import { Vector3, Euler } from 'three'
 import { actionFor } from './play.js'
-import { tag } from './motion.js'
+import { wrapYaw } from './steering.js'
+import { tag } from './labels.js'
 import { aimedMuzzle, maxLookPitch, partFor, orientation } from './creatures.js'
 import { clamp } from './pattern.js'
 import { sensitivity } from './settings.js'
@@ -215,8 +216,7 @@ export class Pilot {
   }
   turn(dx, dy) {
     const speed = 0.006 * sensitivity('orbit')
-    const a = this.yaw - dx * speed
-    this.yaw = Math.atan2(Math.sin(a), Math.cos(a))
+    this.yaw = wrapYaw(this.yaw - dx * speed)
     this.pitch = clamp(this.pitch - dy * speed, -maxLookPitch, maxLookPitch)
     this.changed = true
   }
@@ -245,7 +245,7 @@ export class Pilot {
         this.pitch = clamp(this.t.pitch * rad, -maxLookPitch, maxLookPitch)
         this.last = 0
         this.changed = false
-        this.yaw = item.heading
+        this.yaw = wrapYaw(item.heading)
         this.distance = Math.max(3, item.model.size.length() * 1.55)
         camera.fov = 65
         camera.updateProjectionMatrix()

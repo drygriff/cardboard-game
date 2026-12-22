@@ -1,5 +1,5 @@
 import { compile, cut, minPanelArea, rect, sheet } from './pattern.js'
-import { tag } from './motion.js'
+import { tag, maxLabels } from './labels.js'
 import { extractPieces, idsOf } from './pieces.js'
 import { normalize } from './vocabulary.js'
 
@@ -52,7 +52,7 @@ export function currentPayload(d, t, model) {
 export function markProjectile(d, piece) {
   if (
     piece == null ||
-    d.labels.length >= 24 ||
+    d.labels.length >= maxLabels ||
     d.labels.some((t) => t.word === 'projectile' && t.piece === piece)
   )
     return d

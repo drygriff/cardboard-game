@@ -4,13 +4,14 @@ import { Vector3 } from 'three'
 import { regular, nearestEdge, strip, wrapEdge, combine } from '../src/shapes.js'
 import { sheet, compile, cut, dist, rect } from '../src/pattern.js'
 import { rig, recut } from '../src/assembly.js'
-import { wordFor, labels, filterFolds, sample } from '../src/motion.js'
+import { newLabel } from '../src/labels.js'
+import { filterFolds, sample } from '../src/motion.js'
 import { walker } from '../src/examples.js'
 import { lowest, pointOn } from '../src/creatures.js'
 import { Table, init } from '../src/world.js'
 await init()
 const close = (a, b, eps = 1e-5) => assert.ok(Math.abs(a - b) < eps, a + ' != ' + b)
-const label = (word) => ({ word, piece: 0, ...structuredClone(labels[word].defaults) })
+const label = (word) => newLabel(word, 0)
 const advance = (t, n) => {
   for (let j = 0; j < n; j++) t.step()
 }
@@ -108,17 +109,12 @@ test('import preserves orientation, scale, glued poses, independent channels and
   const trimmed = recut(combined, combined.paper.slice(0, 1), all)
   assert.equal(trimmed.labels.length, 1)
 })
-test('clip interpolation wraps, clamps and holds, and aliases validate', () => {
+test('clip interpolation wraps, clamps and holds, and motion settings validate', () => {
   const d = walker(),
     c = d.clips[0]
   close(sample(c, 0.5, d.folds)[0], -60.5)
   close(sample(c, 1.5, d.folds)[0], -60.5)
   close(sample({ ...c, loop: false }, 4, d.folds)[0], -63)
-  assert.equal(wordFor('  HuMaNoid '), 'creature')
-  assert.equal(wordFor('Tool'), 'holdable')
-  assert.equal(wordFor('ammo'), 'projectile')
-  assert.equal(wordFor('gun'), 'launcher')
-  assert.equal(wordFor('unknown'), undefined)
   assert.throws(() => compile({ ...d, labels: [{ ...label('creature'), speed: Infinity }] }))
   assert.throws(() => compile({ ...d, clips: [{ ...c, duration: 0 }] }))
   assert.throws(() =>

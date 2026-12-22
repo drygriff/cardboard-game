@@ -1,3 +1,4 @@
+import { readState } from './snapshot.js'
 import { prefs, sensitivity } from './settings.js'
 import * as T from 'three'
 import { lights, objectMesh, contact } from './material.js'
@@ -181,21 +182,20 @@ export class View {
     for (const row of rows) {
       const e = this.entries.get(row[0])
       if (!e) continue
-      e.running = row[11]
-      e.held = row[9]
-      ;[e.pilot, e.clip, e.ragdoll, e.carrying, e.state, e.heading, e.behaviour, e.guide, e.target] =
-        row.slice(12)
+      const extra = readState(row, e)
       for (const [index, entry] of e.parts.entries()) {
-        const [x, y, z, a, b, c, w, pin] = index ? row[10][index - 1] : row.slice(1, 9)
-        const p = new T.Vector3(x, y, z),
-          q = new T.Quaternion(a, b, c, w).normalize()
+        const pose = index ? extra[index - 1] : row
+        const start = index ? 0 : 1
+        const first = !entry.p
+        const p = (entry.p ??= new T.Vector3()).fromArray(pose, start)
+        const q = (entry.q ??= new T.Quaternion()).fromArray(pose, start + 3).normalize()
+        entry.pin = pose[start + 7]
         const { mesh } = entry
-        if (!entry.p || !smooth) {
+        if (first || !smooth) {
           if (!mesh.position.equals(p) || !mesh.quaternion.equals(q)) this.dirty = true
           mesh.position.copy(p)
           mesh.quaternion.copy(q)
         }
-        Object.assign(entry, { pin, p, q })
       }
     }
   }

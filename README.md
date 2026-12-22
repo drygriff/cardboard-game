@@ -38,6 +38,14 @@ Change **Launcher** to switch the gun piece. In **Adjust parts**, choose **Proje
 
 Choose **Adjust parts** to check the guesses. Select a body part, grip or muzzle and click the corresponding face. To correct a joint, choose its role and click one or more numbered creases. Use **Fixed** to exclude a crease from automatic animation. Very unusual shapes, closed shells and intersecting folds may need manual adjustment. The **Advanced** menu opens **Animate** and **Labels**. You can change the generated clips and settings there. A saved design remembers the resolved behaviour even if the vocabulary changes later.
 
+### Refine a description
+
+Click a **green label** in the result to open its settings. The coloured dots match the point markers on the model. Drag a number or type a value to adjust the point. Press Esc to cancel picking a face. If a label occurs more than once, **Make active** chooses which one controls the design.
+
+Under **Advanced → Labels**, search by label or noun. Try “soccer goal” to add Target with a soccer preference. Labels adds one capability at a time. Describe can combine several, so “sword” there gives you both Swingable and Holdable.
+
+Choose a clip and **Pause** the preview, then open **Animate** to edit that clip at the same time. **Adjust parts** returns the model to its resting pose so you can pick faces.
+
 ## Make a piece
 
 1. Click **Create** or press **C**. Select, Freehand, Draw and Crease are always visible. Sketch a closed outline with Freehand or open **Shapes** for Polygon, Regular polygon, Rectangle, Ellipse and Primitives. For a regular polygon, set 3–64 sides and drag from the centre to a corner. **Keep inside** trims the sheet to that outline. The editor then switches to **Cut away** for windows and holes. **Add** joins material to your shape or creates a separate piece if you draw across a gap.

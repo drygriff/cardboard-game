@@ -1,9 +1,7 @@
 import { $, icon, toast } from './icons.js'
-import { readLibrary } from './catalog.js'
-import { matching } from './library.js'
+import { collections, libraryKey, matching, playCopy, readLibrary, sourceName } from './catalog.js'
 import { Thumbnails } from './thumbnail.js'
 import { escapeText as esc } from './controls.js'
-import { describe } from './describe.js'
 import { withIdle } from './motion.js'
 import { clamp, compile } from './pattern.js'
 
@@ -69,7 +67,7 @@ export class Shelf {
       this.dragging = null
     }
     window.addEventListener('storage', (ev) => {
-      if (this.open && (!ev.key || ev.key === 'cardboard.designs')) this.show()
+      if (this.open && (!ev.key || ev.key === libraryKey)) this.show()
     })
   }
   get open() {
@@ -80,11 +78,7 @@ export class Shelf {
       this.data = readLibrary(localStorage)
       const scope = $('#shelfScope')
       const previous = scope.value
-      scope.replaceChildren(
-        new Option('All designs', 'all'),
-        new Option('My designs', 'mine'),
-        new Option('Built-in', 'builtins'),
-      )
+      scope.replaceChildren(...Object.entries(collections).map(([key, label]) => new Option(label, key)))
       for (const folder of this.data.folders) scope.add(new Option(folder, 'folder:' + folder))
       scope.value = previous
       if (!scope.value) scope.value = 'all'
@@ -114,10 +108,7 @@ export class Shelf {
   }
   add(entry, point) {
     try {
-      let d = withIdle(structuredClone(entry.design))
-      // Only these two built-in templates need their introductory answer.
-      // Never re-run detection on a saved design, including a static one.
-      if (entry.builtin && ['person', 'dog'].includes(entry.example)) d = describe(d, entry.example)
+      const d = withIdle(playCopy(entry))
       const p = point ?? autoSpot(this.view, this.el, d)
       this.place(d, [clamp(p.x, -9, 9), clamp(p.z, -9, 9)])
     } catch (e) {
@@ -125,8 +116,12 @@ export class Shelf {
     }
   }
   render() {
-    const query = $('#shelfQuery').value.trim().toLowerCase()
-    const entries = matching(this.data.entries, this.editor.library.starters, $('#shelfScope').value, query)
+    const query = $('#shelfQuery').value.trim()
+    const entries = matching(
+      [...this.data.entries, ...this.editor.library.starters],
+      query,
+      $('#shelfScope').value,
+    )
     this.thumbs.clear()
     this.list.replaceChildren()
     this.list.scrollTop = this.list.scrollLeft = 0
@@ -135,7 +130,7 @@ export class Shelf {
     for (const entry of entries) {
       const d = entry.design
       const name = esc(d.name)
-      const from = esc(entry.builtin ? 'Built-in' : entry.folder || 'My designs')
+      const from = esc(sourceName(entry))
       const card = document.createElement('div')
       card.className = 'shelfCard'
       card.innerHTML = `<button type="button" draggable="true" class="plain shelfPlace" aria-label="Place ${name}" title="Place ${name} · ${from}">

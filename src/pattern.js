@@ -1,3 +1,4 @@
+import { validateLabels } from './labels.js'
 import { validateMotion } from './motion.js'
 import clip from 'polygon-clipping'
 import earcut from 'earcut'
@@ -130,7 +131,8 @@ export function validate(d) {
         'Check hinge limits.',
       )
     }
-  validateMotion(d, check, validate)
+  validateMotion(d, check)
+  validateLabels(d, check, validate, point)
   if (d.layout != null) {
     check(Array.isArray(d.layout) && d.layout.length === d.paper.length)
     for (const a of d.layout)

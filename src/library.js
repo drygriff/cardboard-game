@@ -12,6 +12,9 @@ import {
   importFiles,
   backup,
   builtins,
+  collections,
+  matching,
+  sourceName,
 } from './catalog.js'
 
 const closeButton = `<button class="plain libClose" type="button" aria-label="Close">${icon('close')}</button>`
@@ -53,21 +56,6 @@ const folderOptions = (folders, selected) =>
         `<option value="${esc(folder)}" ${folder === selected ? 'selected' : ''}>${esc(folder || 'No folder')}</option>`,
     )
     .join('')
-
-export function matching(entries, starters, scope, query) {
-  return [...entries, ...starters].filter(({ design: d, folder, builtin }) => {
-    if (
-      (scope === 'builtins' && !builtin) ||
-      (scope === 'mine' && builtin) ||
-      (scope.startsWith('folder:') && folder !== scope.slice(7))
-    )
-      return false
-    return [d.name, d.description?.text, folder, ...(d.labels ?? []).map((t) => t.word)]
-      .join(' ')
-      .toLowerCase()
-      .includes(query)
-  })
-}
 
 export class DesignLibrary {
   get starters() {
@@ -119,7 +107,7 @@ export class DesignLibrary {
       const entry = putDesign(library, e.d, e.file.id)
       writeLibrary(localStorage, library)
       e.file.id = entry.id
-      toast('Saved “' + entry.design.name + '” to ' + (entry.folder || 'My designs') + '.')
+      toast('Saved “' + entry.design.name + '” to ' + sourceName(entry) + '.')
     } catch (err) {
       toast(err.message)
     }
@@ -127,7 +115,6 @@ export class DesignLibrary {
   show() {
     try {
       this.data = readLibrary(localStorage)
-      this.editor.description.pause()
       this.editor.animator.stop()
       this.scope = 'all'
       $('#libSheet').textContent = this.editor.d.name
@@ -192,9 +179,9 @@ export class DesignLibrary {
     const row = (scope, label, ico, n) =>
       `<button class="plain ${this.scope === scope ? 'active' : ''}" data-scope="${esc(scope)}">${icon(ico)}<span>${esc(label)}</span><small>${n}</small></button>`
     $('#collections').innerHTML =
-      row('all', 'All designs', 'grid', entries.length + this.starters.length) +
-      row('mine', 'My designs', 'folder', entries.length) +
-      row('builtins', 'Built-in', 'lock', this.starters.length)
+      row('all', collections.all, 'grid', entries.length + this.starters.length) +
+      row('mine', collections.mine, 'folder', entries.length) +
+      row('builtins', collections.builtins, 'lock', this.starters.length)
     $('#folders').innerHTML =
       folders
         .map(
@@ -220,16 +207,16 @@ export class DesignLibrary {
     const list = $('#cards')
     list.replaceChildren()
     list.scrollTop = 0
-    const query = $('#findDesign').value.trim().toLowerCase()
+    const query = $('#findDesign').value.trim()
     const sort = $('#sortDesigns').value
-    const entries = matching(this.data.entries, this.starters, this.scope, query)
+    const entries = matching([...this.data.entries, ...this.starters], query, this.scope)
     if (sort === 'name') entries.sort((a, b) => a.design.name.localeCompare(b.design.name))
     if (sort === 'folds') entries.sort((a, b) => b.design.folds.length - a.design.folds.length)
     if (!entries.length) {
       list.innerHTML = `<p>${query ? 'No matching designs.' : this.folder ? 'Save a copy here, import a file or move a design from My designs.' : 'Your saves will appear here. Try editing a built-in design.'}</p>`
     }
     for (const entry of entries) {
-      const { design: d, example, builtin, folder } = entry
+      const { design: d, answer, builtin } = entry
       const card = document.createElement('div')
       const name = esc(d.name)
       card.className = 'designCard'
@@ -237,13 +224,12 @@ export class DesignLibrary {
       card.innerHTML = `<button class="plain libOpen" aria-label="Open ${name}" title="Open ${name} in place of the current sheet">
         <span class="thumb"><img alt="">${builtin ? icon('lock') : ''}</span>
         <strong>${name}</strong>
-        <small>${count} ${count === 1 ? 'fold' : 'folds'} · ${esc(builtin ? 'Built-in' : folder || 'My designs')}</small>
+        <small>${count} ${count === 1 ? 'fold' : 'folds'} · ${esc(sourceName(entry))}</small>
         </button>
         <button class="plain libAdd" aria-label="Add ${name} to sheet" title="Add an independent copy alongside your current design">${icon('plus')} Add</button>
         <button class="plain libManage" aria-label="Options for ${name}" title="Export, copy or manage design">${icon('more')}</button>`
       const open = card.firstChild
-      if (example === 'skitter') open.id = 'walker'
-      else if (example) open.dataset.example = example
+      if (answer) open.dataset.example = answer
       open.onclick = () => this.load(entry, false)
       card.querySelector('.libAdd').onclick = () => this.load(entry, true)
       card.querySelector('.libManage').onclick = () => this.editEntry(entry)
@@ -267,14 +253,14 @@ export class DesignLibrary {
       if (next.stand) e.preview.pitch = 0.2
       e.mode = 'cut'
       e.fit()
-      if (!add && entry.example === 'skitter') {
-        e.animator.index = 1
-        e.tab(true, true)
-      } else if (!add && entry.example) {
-        e.tab(true, false, false, true)
-        $('#answer').value = entry.example
+      if (!add && entry.startClip != null) {
+        e.animator.index = entry.startClip
+        e.tab('animate')
+      } else if (!add && entry.answer) {
+        e.tab('describe')
+        $('#answer').value = entry.answer
         $('#answer').select()
-      } else e.tab(false)
+      } else e.tab('pattern')
       if (add) toast('Added an independent copy. Arrange it in Fold.')
     } catch (err) {
       this.notice(err.message)

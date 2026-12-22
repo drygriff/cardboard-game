@@ -10,6 +10,8 @@ import {
   backup,
   importFiles,
   builtins,
+  matching,
+  playCopy,
   putDesign,
 } from '../src/catalog.js'
 import { examples, walker } from '../src/examples.js'
@@ -105,6 +107,25 @@ test('all starter objects use table designs and creature examples fit the cottag
   assert.ok(Math.abs(doorHeight - 118 * 1.62 * 0.0068) < 1e-9)
   assert.equal(compile(person).thickness, compile({ ...sheet(), scale: 0.3 }).thickness)
   assert.equal(compile(cottage).thickness, compile({ ...sheet(), scale: 1.62 }).thickness)
+})
+test('search and placement share template answers without reinterpreting personal saves', () => {
+  const starters = builtins()
+  const [pal] = matching(starters, ' PERSON ', 'builtins')
+  assert.equal(pal.design.name, 'Paper pal')
+  const original = structuredClone(pal.design)
+  const placed = playCopy(pal)
+  assert.equal(placed.description.kind, 'person')
+  placed.folds[0].angle = 75
+  assert.deepEqual(playCopy(pal), describe(original, 'person'))
+  assert.deepEqual(pal.design, original)
+
+  const saved = { design: describe(original, 'static person'), folder: 'Toys' }
+  const list = [saved, ...starters]
+  assert.deepEqual(matching(list, 'person', 'mine'), [saved])
+  assert.deepEqual(matching(list, 'creature', 'folder:Toys'), [saved])
+  assert.deepEqual(matching(list, 'TOYS'), [saved])
+  assert.deepEqual(playCopy(saved), saved.design)
+  assert.notEqual(playCopy(saved).paper, saved.design.paper)
 })
 test('every pair of built-ins combines without dropping a crease or overlapping in Fold', () => {
   const list = builtins()

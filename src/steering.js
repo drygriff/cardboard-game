@@ -1,5 +1,8 @@
 import { clamp } from './pattern.js'
 
+// Labels allow a full turn in either direction. Pilot input uses ±π radians.
+export const wrapYaw = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
+
 // The centre of a house or a concave design may never be reachable.
 // Project onto the real cardboard, including the panels of hinged doors.
 export function nearestSurface(item, p) {
@@ -86,10 +89,8 @@ export function steer(item, dt, thrown) {
     }
     return
   }
-  const delta = Math.atan2(-x, -z) - c.yaw
-  const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
-  const yaw = c.yaw + clamp(turn, -4.5 * dt, 4.5 * dt)
-  c.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  const turn = wrapYaw(Math.atan2(-x, -z) - c.yaw)
+  c.yaw = wrapYaw(c.yaw + clamp(turn, -4.5 * dt, 4.5 * dt))
   if (goal.faceOnly) return
   const pace = Math.min(speed, (4 * distance) / c.t.speed) * Math.max(0, Math.cos(turn))
   if (pace > 0.02) c.move = [0, -pace]

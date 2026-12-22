@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { init, Table } from '../src/world.js'
 import { describe, examplesForDescription } from '../src/describe.js'
 import { maxLookPitch, pointOn } from '../src/creatures.js'
-import { tag } from '../src/motion.js'
+import { tag } from '../src/labels.js'
 import { launcherSheet } from './launcher.js'
 
 await init()

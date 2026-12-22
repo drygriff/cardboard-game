@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { tag } from './motion.js'
+import { tag } from './labels.js'
 import { carryTarget, freeToMove, pointOn, yawRotation } from './creatures.js'
 import { nearestSurface } from './steering.js'
 

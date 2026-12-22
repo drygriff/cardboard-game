@@ -1,7 +1,8 @@
+import { hingeFor } from './hinges.js'
 import { Matrix4 } from 'three'
 import { rig } from './assembly.js'
-import { compile, pack, unpack, clamp, sheet, cut, minPanelArea } from './pattern.js'
-import { tag, labels } from './motion.js'
+import { compile, validate, pack, unpack, clamp, sheet, cut, minPanelArea } from './pattern.js'
+import { tag, newLabel } from './labels.js'
 import { interpret } from './vocabulary.js'
 import { defaultPayload, markProjectile, setPayload } from './payload.js'
 import { graph, findPanel, pointLabel, toolPoints, targetPoint, suggestCreases } from './features.js'
@@ -13,7 +14,7 @@ export { pellet } from './payload.js'
 export function assignLauncher(d, piece) {
   const weapon = tag(d, 'launcher')
   const m = compile(d)
-  const points = toolPoints(graph(m, m.pieces[piece].panels[0]), rig(d), 'gun')
+  const points = toolPoints(graph(m, m.pieces[piece].panels[0]), rig(d, m), 'gun')
   const grip = tag(d, 'holdable')
   const next = {
     ...d,
@@ -62,21 +63,19 @@ function prepare(d, spec, options) {
       return { ...f, hinge, role: undefined, autoJoint: undefined, priorPower: undefined, manualRole }
     }),
   }
-  const initial = graph(compile(next))
-  if (
-    !next.stand &&
-    initial.size.y < 0.18 * Math.max(initial.size.x, initial.size.z) &&
-    ['person', 'dog', 'gun', 'launcher', 'tool', 'creature'].includes(spec.kind)
-  )
-    next = upright(next)
+  const model = compile(next)
+  const before = next
+  if (!next.stand && ['person', 'dog', 'gun', 'launcher', 'tool', 'creature'].includes(spec.kind)) {
+    const { size } = graph(model)
+    if (size.y < 0.18 * Math.max(size.x, size.z)) next = upright(next)
+  }
   if (options.suggest) next = suggestCreases(next, spec.kind)
-  return next
+  return { design: next, model: next === before ? model : compile(next) }
 }
 export function describe(d, text, saved = [], options = {}) {
   const spec = interpret(text)
   const { kind, traits, words } = spec
-  let next = prepare(d, spec, options)
-  const m = compile(next)
+  let { design: next, model: m } = prepare(d, spec, options)
   const previous = tag(d, 'creature')
   const marks =
     options.parts ??
@@ -108,14 +107,14 @@ export function describe(d, text, saved = [], options = {}) {
       // A closed rigid shell can have valid creases that cannot become
       // independent physics joints. Keep the rest of the rig usable.
       try {
-        rig(animated)
+        rig(animated, m)
         next = animated
       } catch {
         const roles = new Map()
         for (const [i, role] of plan.roles) {
           roles.set(i, role)
           try {
-            rig(animateBody(next, { ...plan, roles }, kind, rate))
+            rig(animateBody(next, { ...plan, roles }, kind, rate), m)
           } catch {
             roles.delete(i)
             skipped = true
@@ -130,11 +129,11 @@ export function describe(d, text, saved = [], options = {}) {
     for (const i of g.bridges) {
       const f = next.folds[i]
       if (!f.hinge && !slots) continue
-      const hinge = f.hinge ?? { min: Math.min(f.angle, -65), max: Math.max(f.angle, 65) }
+      const hinge = hingeFor(f, 65)
       const folds = next.folds.slice()
       folds[i] = { ...f, hinge: { ...hinge, powered: true }, autoJoint: true, priorPower: f.hinge?.powered }
       try {
-        rig({ ...next, folds })
+        rig({ ...next, folds }, m)
         next = { ...next, folds }
         if (!f.hinge) slots--
       } catch {
@@ -157,7 +156,7 @@ export function describe(d, text, saved = [], options = {}) {
         generated: true,
       })
   }
-  const model = rig(next)
+  const model = rig(next, m)
   const tools = words.some((w) => w === 'launcher' || w === 'holdable') ? toolPoints(g, model, kind) : {}
   if (words.includes('target')) tools.target = targetPoint(g, model)
   if (words.includes('ball') || words.includes('throwable'))
@@ -165,24 +164,24 @@ export function describe(d, text, saved = [], options = {}) {
   for (const word of words) {
     if (launch && word === 'projectile') continue
     const existing = tag(next, word)
-    const t = { word, piece: g.panels[0].piece, ...structuredClone(labels[word].defaults), generated: true }
+    const t = newLabel(word, g.panels[0].piece, spec)
+    t.generated = true
     if (word === 'creature') {
       Object.assign(t, pointLabel(g, model, plan.head, plan.forward), {
-        speed: (kind === 'dog' ? 4 : 3) * rate,
-        jump: traits.includes('jumping') ? 8 : 5,
+        speed: (kind === 'dog' ? 4 : t.speed) * rate,
+        jump: traits.includes('jumping') ? 8 : t.jump,
         ik: true,
         parts: plan.parts,
         profile: kind,
       })
     }
     if (tools[word]) Object.assign(t, tools[word])
-    if ('match' in t) t.match = spec.match ?? ''
     if (word === 'launcher') {
       Object.assign(
         t,
         options.ammo ? { ammo: options.ammo } : defaultPayload(next, t.piece, m, saved, spec.payload),
       )
-      t.cooldown = traits.includes('automatic') ? 0.2 : 0.6
+      if (traits.includes('automatic')) t.cooldown = 0.2
       t.speed = clamp(9 * rate, 1, 25)
     }
     if (existing) {
@@ -205,7 +204,7 @@ export function describe(d, text, saved = [], options = {}) {
   }
   next = markProjectile(next, tag(next, 'launcher')?.ammoPiece)
   next.description = { text: spec.text, kind, traits, unknown: spec.unknown, loose: g.loose, skipped }
-  compile(next)
+  validate(next)
   return next
 }
 export function examplesForDescription(kind) {

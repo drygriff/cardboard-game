@@ -5,6 +5,7 @@ import { walker } from '../src/examples.js'
 import { lowest } from '../src/creatures.js'
 import { sheet, compile } from '../src/pattern.js'
 import { describe, examplesForDescription } from '../src/describe.js'
+import { tag } from '../src/labels.js'
 await init()
 function simulation(run) {
   const t = new Table()
@@ -22,6 +23,34 @@ function simulation(run) {
 }
 const root = (o) => o.bodies[o.creature.root].translation()
 const floor = (o) => Math.min(...o.bodies.map((b, i) => lowest(o.model.groups[i], b).y))
+test('a pilot can walk immediately when authored yaw exceeds half a turn', () => {
+  for (const degrees of [-270, 270])
+    simulation(({ create, act, advance, t }) => {
+      const d = describe({ ...sheet(), scale: 0.35 }, 'static person')
+      tag(d, 'creature').yaw = degrees
+      const o = create(d, 0, 0, true)
+      act(o, 'inhabit')
+      const yaw = t.frame()[0][17]
+      act(o, 'drive', { yaw, move: [0, -1] })
+      advance(30)
+      assert.ok(root(o).x * Math.sign(degrees) > 0.5)
+      assert.equal(tag(o.d, 'creature').yaw, degrees)
+      assert.throws(() => act(o, 'drive', { yaw: 4, move: [0, 0] }))
+    })
+})
+test('a launched creature combines its heading with muzzle yaw before pilot input', () =>
+  simulation(({ create, act, t }) => {
+    const d = describe({ ...sheet(), scale: 0.35 }, 'gun')
+    const ammo = describe({ ...sheet(), scale: 0.35 }, 'static person')
+    tag(ammo, 'creature').yaw = -150
+    Object.assign(tag(d, 'launcher'), { ammo, yaw: -90, pitch: 0 })
+    act(create(d), 'fire')
+    const shot = t.items.get(t.serial)
+    act(shot, 'inhabit')
+    const yaw = t.frame().at(-1)[17]
+    assert.ok(Math.abs(yaw - (2 * Math.PI) / 3) < 1e-6)
+    act(shot, 'drive', { yaw, move: [0, -1] })
+  }))
 test('a table click leaves a marker until arrival, independent of further pointer input or AI', () =>
   simulation(({ create, act, advance, t }) => {
     const o = create(walker(), 0, 0, true)

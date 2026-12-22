@@ -62,6 +62,16 @@ try {
   await click('[data-mark="head"]')
   await p.mouse.click(375, 250)
   await snap('tuned')
+  const feet = await p
+    .locator('#guideMap .caption')
+    .filter({ hasText: /foot/i })
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+  assert.equal(feet.length, 2)
+  const [a, b] = feet
+  assert.ok(
+    a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left,
+    'Separate foot captions',
+  )
   let d = await save()
   assert.equal(d.folds[2].role, 'left wrist')
   assert.ok(d.labels[0].parts.head.anchor[1] > 125)

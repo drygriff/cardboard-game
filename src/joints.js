@@ -1,3 +1,4 @@
+import { editHinge, limitAngle } from './hinges.js'
 import { Vector3 } from 'three'
 import { clamp } from './pattern.js'
 import { sample } from './motion.js'
@@ -20,15 +21,7 @@ function checked(e, key) {
   return [...e.joints].every((i) => (key === 'enabled' ? e.d.folds[i].hinge : e.d.folds[i].hinge?.powered))
 }
 export function toggleSelection(e, key, on = !checked(e, key)) {
-  const folds = e.d.folds.map((f, i) => {
-    if (!e.joints.has(i)) return f
-    const hinge = f.hinge ?? { min: Math.min(f.angle, -90), max: Math.max(90, f.angle), powered: false }
-    return {
-      ...f,
-      autoJoint: undefined,
-      hinge: key === 'enabled' ? (on ? hinge : null) : { ...hinge, powered: on },
-    }
-  })
+  const folds = e.d.folds.map((f, i) => (e.joints.has(i) ? editHinge(f, key, on) : f))
   if (!e.commit({ ...e.d, folds })) e.refresh()
 }
 export function wireScene(e) {
@@ -95,9 +88,7 @@ export function changeLimit(e, key, v) {
   const d = e.adjusting ?? e.d
   const folds = d.folds.map((f, i) => {
     if (!e.joints.has(i) || !f.hinge) return f
-    const h = { ...f.hinge }
-    h[key] = key === 'min' ? clamp(v, -180, h.max - 1) : clamp(v, h.min + 1, 180)
-    return { ...f, autoJoint: undefined, hinge: h, angle: clamp(f.angle, h.min, h.max) }
+    return editHinge(f, key, v)
   })
   e.adjust({ ...e.d, folds })
 }
@@ -110,8 +101,7 @@ export function changeAngle(e, i, value, snap) {
   const delta = snapAngle(value, snap && e.foldSnap) - angle(i)
   const targets = new Map()
   for (const j of e.joints.has(i) ? e.joints : [i]) {
-    const h = d.folds[j].hinge
-    targets.set(j, clamp(angle(j) + delta, h?.min ?? -180, h?.max ?? 180))
+    targets.set(j, limitAngle(d.folds[j], angle(j) + delta))
   }
   if (c) e.animator.setAngles([...targets])
   else
@@ -140,7 +130,7 @@ export function dragHandle(e, g, ev) {
   if (g.key === 'angle') e.changeAngle(g.i, v, true)
   else changeLimit(e, g.key, snapAngle(Math.round(v), e.foldSnap))
 }
-export function drawJoints(preview, w, h) {
+export function drawJoints(preview, { w, h, project, path }) {
   const e = preview.editor,
     svg = $('#jointMap')
   const enabled =
@@ -181,13 +171,6 @@ export function drawJoints(preview, w, h) {
     input.parentElement.hidden = k !== 'angle' && !f.hinge
     if (input !== document.activeElement) input.value = +jointValue(e, k).toFixed(2)
   }
-  const offset = preview.mesh.position.clone()
-  const project = (v) => {
-    const a = v.clone().add(offset).project(preview.camera)
-    return { x: ((1 + a.x) * w) / 2, y: ((1 - a.y) * h) / 2 }
-  }
-  const path = (points) =>
-    points.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)).join(' ')
   let lines = '',
     dots = '',
     range = ''
@@ -215,7 +198,7 @@ export function drawJoints(preview, w, h) {
     const radial = child.normal.clone().cross(axis).normalize()
     const angle = jointValue(e, 'angle')
     const radius = clamp(Math.min(w, h) * (h < 380 ? 0.14 : 0.18), 36, 100)
-    const depth = -center.clone().add(offset).applyMatrix4(preview.camera.matrixWorldInverse).z
+    const depth = -center.clone().add(preview.mesh.position).applyMatrix4(preview.camera.matrixWorldInverse).z
     radial.multiplyScalar((2 * radius * depth * Math.tan((preview.camera.fov * rad) / 2)) / h)
     // Project the physical arc about the crease. Edge-on views get a
     // screen-facing dial so both stops remain reachable.

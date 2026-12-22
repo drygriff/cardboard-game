@@ -1,5 +1,5 @@
-// Recipes are expanded only when the player submits a description.
-// A saved object contains the resulting labels, points, folds and clips.
+// Describe and Labels share these nouns. Saves contain the resolved result.
+// Use an array for names with spaces. Compact spellings still work.
 export const families = {
   creature: {
     names:
@@ -19,7 +19,7 @@ export const families = {
     parent: 'creature',
     names: 'insect spider ant beetle fly bee wasp cricket ladybug centipede crab scorpion',
   },
-  holdable: { names: 'item handheld tool grabbable portable carryable' },
+  holdable: { names: 'item handheld grabbable portable carryable' },
   tool: {
     parent: 'holdable',
     names: 'wand shovel spear stick shield staff umbrella paddle torch key wrench',
@@ -30,18 +30,22 @@ export const families = {
   },
   throwable: { names: 'tossable rock stone frisbee', extra: ['holdable'] },
   ball: {
-    names: 'orb sphere volleyball baseball softball tennisball handball dodgeball',
+    names: ['orb', 'sphere', 'volleyball', 'baseball', 'softball', 'tennis ball', 'handball', 'dodgeball'],
     extra: ['holdable', 'projectile'],
   },
   basketball: { parent: 'ball', match: 'basketball', names: 'bball' },
-  soccerball: { parent: 'ball', match: 'soccer', names: 'football' },
+  'soccer ball': { parent: 'ball', match: 'soccer', names: 'football' },
   target: { names: 'goal net hoop basket bullseye' },
-  basketballhoop: {
+  'basketball hoop': {
     parent: 'target',
     match: 'basketball',
-    names: 'basketballnet basketballgoal basketballbasket bballhoop',
+    names: ['basketball net', 'basketball goal', 'basketball basket', 'bball hoop'],
   },
-  soccernet: { parent: 'target', match: 'soccer', names: 'soccergoal footballgoal footballnet' },
+  'soccer net': {
+    parent: 'target',
+    match: 'soccer',
+    names: ['soccer goal', 'football goal', 'football net'],
+  },
   launcher: { names: 'shooter cannon turret catapult' },
   gun: {
     parent: 'launcher',
@@ -50,10 +54,6 @@ export const families = {
   },
   projectile: { names: 'bullet ammo missile rocket pellet dart arrow snowball cannonball bolt grenade' },
   machine: { names: 'moving motorized motorised animated flapping fan motor engine propeller' },
-}
-const aliases = new Map()
-for (const [key, def] of Object.entries(families)) {
-  for (const word of [key, ...def.names.split(' ')]) aliases.set(word, key)
 }
 const modifiers = {
   fast: 'quick speedy swift racing rapid turbo hyper',
@@ -64,9 +64,6 @@ const modifiers = {
   still: 'rigid stationary static',
   automatic: 'repeating',
 }
-const adjectives = new Map()
-for (const [key, words] of Object.entries(modifiers))
-  for (const w of [key, ...words.split(' ')]) adjectives.set(w, key)
 const ignore = new Set(
   'the a an and that with is my of it this who very also as at can to its for'.split(' '),
 )
@@ -75,6 +72,46 @@ export const normalize = (s) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
+
+// Index each family in parent-before-extras order. A manual label
+// uses only the first capability, while Describe applies the whole recipe.
+function expand(key, path = []) {
+  if (!Object.hasOwn(families, key) || path.includes(key))
+    throw Error('Invalid vocabulary link ' + [...path, key].join(' → '))
+  const { parent, extra = [] } = families[key]
+  const links = parent ? [parent, ...extra] : extra
+  return [key, ...links.flatMap((k) => expand(k, [...path, key]))]
+}
+const isLabel = (key) => !families[key].parent && key !== 'machine'
+const namesOf = (key, names = []) => [key, ...(Array.isArray(names) ? names : names.split(' '))]
+const adjectives = new Map()
+for (const [key, names] of Object.entries(modifiers)) {
+  for (const name of namesOf(key, names)) {
+    if (adjectives.has(name) || ignore.has(name)) throw Error('Ambiguous modifier ' + name)
+    adjectives.set(name, key)
+  }
+}
+
+const nouns = new Map()
+const prefixes = new Set()
+export const labelNames = []
+for (const [key, def] of Object.entries(families)) {
+  const recipe = expand(key)
+  const label = recipe.find(isLabel)
+  for (const name of namesOf(key, def.names)) {
+    const word = name.replaceAll(' ', '')
+    if (nouns.has(word) || adjectives.has(word) || ignore.has(word))
+      throw Error('Ambiguous vocabulary name ' + name)
+    nouns.set(word, recipe)
+    for (let n = 1; n < word.length; n++) prefixes.add(word.slice(0, n))
+    if (label) labelNames.push(name)
+  }
+}
+labelNames.sort()
+
+const noun = (word) => nouns.get(word) ?? (word.endsWith('s') ? nouns.get(word.slice(0, -1)) : undefined)
+export const labelFor = (name) => noun(normalize(name).replaceAll(' ', ''))?.find(isLabel)
+
 export function interpret(text) {
   text = text.trim().slice(0, 120)
   if (!text) throw Error('Give the object a name first.')
@@ -82,38 +119,31 @@ export function interpret(text) {
     /\s+(?:shoots?|fires?|shooting|firing|launches|that shoots|that fires|loaded with)\s+/,
   )
   const categories = new Set(),
-    words = new Set(),
     traits = new Set(),
     unknown = []
-  function add(key) {
-    if (categories.has(key)) return
-    categories.add(key)
-    const def = families[key]
-    if (def.parent) add(def.parent)
-    else if (key !== 'machine') words.add(key)
-    for (const x of def.extra ?? []) add(x)
+  function add(recipe) {
+    for (const key of recipe) categories.add(key)
   }
-  // Resolve multi-word nouns before their components, so a basketball hoop
-  // gets a target point without also becoming a throwable basketball.
+  // Prefer the longest noun, so a basketball hoop is only a target.
   const tokens = phrase.split(' ')
   for (let i = 0; i < tokens.length; i++) {
-    let word = tokens[i]
-    for (let n = Math.min(3, tokens.length - i); n > 1; n--) {
-      const compound = tokens.slice(i, i + n).join('')
-      if (aliases.has(compound)) {
-        word = compound
-        i += n - 1
-        break
+    const word = tokens[i]
+    let compound = word
+    let recipe = noun(word)
+    for (let j = i + 1; j < tokens.length && prefixes.has(compound); j++) {
+      compound += tokens[j]
+      const longer = noun(compound)
+      if (longer) {
+        recipe = longer
+        i = j
       }
     }
-    if (!word || ignore.has(word)) continue
-    const key = aliases.get(word) ?? (word.endsWith('s') ? aliases.get(word.slice(0, -1)) : null)
-    if (key) add(key)
+    if (recipe) add(recipe)
     else if (adjectives.has(word)) traits.add(adjectives.get(word))
-    else unknown.push(word)
+    else if (word && !ignore.has(word)) unknown.push(word)
   }
-  if (payload) add('launcher')
-  if (words.has('launcher') && words.has('projectile')) add('holdable')
+  if (payload) add(nouns.get('launcher'))
+  if (categories.has('launcher') && categories.has('projectile')) add(nouns.get('holdable'))
   const kind =
     [
       'person',
@@ -132,7 +162,7 @@ export function interpret(text) {
   return {
     text,
     kind,
-    words: [...words],
+    words: [...categories].filter(isLabel),
     match: [...categories].map((k) => families[k].match).find(Boolean),
     traits: [...traits],
     unknown,

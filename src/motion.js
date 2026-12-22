@@ -1,46 +1,25 @@
 // Clip slots refer to fold indices. A null channel leaves that hinge to another
 // clip (or the starting pose), so imported machines can keep separate clocks.
 import { sample, insertKey } from './keyframes.js'
+import { tag } from './labels.js'
+
 export { sample }
-export const behaviours = ['wander', 'chase', 'off']
-export const enabledBehaviour = (t) => (t.profile === 'dog' ? 'chase' : 'wander')
-export const defaultBehaviour = (t, d) =>
-  t.behaviour ?? (d.description?.traits?.includes('still') ? 'off' : enabledBehaviour(t))
-export const states = ['default', 'manual', 'idle', 'walk', 'jump', 'fall', 'swing']
-export const labels = {
-  creature: {
-    aliases: ['character', 'animal', 'humanoid', 'player', 'critter', 'dog', 'person', 'human'],
-    defaults: { speed: 3, jump: 5, ik: false, point: [0, 0.45, 0], yaw: 0, pitch: 0 },
-  },
-  holdable: {
-    aliases: ['item', 'tool', 'grabbable', 'handheld'],
-    defaults: { point: [0, 0, 0], yaw: 0, pitch: 0 },
-  },
-  launcher: {
-    aliases: ['gun', 'shooter', 'cannon'],
-    defaults: { point: [0, 0, -0.5], yaw: 0, pitch: 0, speed: 8, cooldown: 0.6, ammo: null },
-  },
-  swingable: { aliases: ['sword', 'blade', 'bat', 'axe', 'hammer'], defaults: {} },
-  throwable: { aliases: ['tossable', 'rock', 'frisbee'], defaults: { match: '' } },
-  ball: { aliases: ['basketball', 'soccer ball', 'football'], defaults: { match: '' } },
-  target: {
-    aliases: ['hoop', 'goal', 'net', 'basketball hoop', 'soccer net'],
-    defaults: { match: '', point: [0, 0, 0], yaw: 0, pitch: 0 },
-  },
-  projectile: { aliases: ['bullet', 'ammo', 'missile'], defaults: {} },
+export const triggers = {
+  default: 'Default',
+  manual: 'Manual',
+  idle: 'Idle',
+  walk: 'Walking',
+  jump: 'Jumping',
+  fall: 'Falling',
+  swing: 'Swing',
 }
-export function wordFor(name) {
-  const value = name.trim().toLowerCase()
-  return Object.keys(labels).find((k) => k === value || labels[k].aliases.includes(value))
-}
-export const tag = (d, word) => d.labels?.find((t) => t.word === word)
-export function validateMotion(d, check, validateAmmo) {
+export const states = Object.keys(triggers)
+export function validateMotion(d, check) {
   const small = (n, max = 180) => Number.isFinite(n) && Math.abs(n) <= max
   const list = (a, n) => Array.isArray(a) && a.length <= n
   const title = (s) => typeof s === 'string' && s.length <= 36
   const index = (i) => Number.isInteger(i) && i >= 0 && i < d.paper.length
   const optionalFlag = (b) => b == null || typeof b === 'boolean'
-  const aPoint = (p) => list(p, 2) && p.length === 2 && p.every((v) => small(v, 5000))
   if (d.description != null) {
     const s = d.description
     check(
@@ -89,58 +68,6 @@ export function validateMotion(d, check, validateAmmo) {
         list(frame, d.folds.length) && frame.every((v) => v === null || small(v)),
         'Invalid animation pose.',
       )
-  }
-  check(list(d.labels ?? [], 24), 'Use up to 24 labels.')
-  for (const t of d.labels ?? []) {
-    check(Object.hasOwn(labels, t.word) && typeof t.word === 'string' && index(t.piece))
-    check(optionalFlag(t.generated))
-    if (t.parts != null)
-      check(
-        typeof t.parts === 'object' &&
-          Object.keys(t.parts).length <= 16 &&
-          Object.entries(t.parts).every(([k, p]) => title(k) && p && index(p.piece) && aPoint(p.anchor)),
-      )
-    if (t.profile != null) check(['person', 'dog', 'creature'].includes(t.profile))
-    if (t.anchor != null)
-      check(list(t.anchor, 2) && t.anchor.length === 2 && t.anchor.every((n) => small(n, 5000)))
-    if (t.match != null)
-      check(typeof t.match === 'string' && t.match.length <= 32, 'Use a short pairing name.')
-    if (labels[t.word].defaults.point || t.point != null)
-      check(
-        list(t.point, 3) &&
-          t.point.length === 3 &&
-          t.point.every((n) => small(n, 12)) &&
-          small(t.yaw, 360) &&
-          small(t.pitch, 85),
-        'Check point and direction.',
-      )
-    if (t.word === 'creature')
-      check(
-        (t.behaviour == null || behaviours.includes(t.behaviour)) &&
-          small(t.speed, 10) &&
-          t.speed >= 0 &&
-          small(t.jump, 12) &&
-          t.jump >= 0 &&
-          typeof t.ik === 'boolean',
-        'Check creature settings.',
-      )
-    if (t.word === 'launcher') {
-      check(
-        t.ammoPiece == null || (index(t.ammoPiece) && t.ammoPiece !== t.piece && t.ammo == null),
-        'Check the launcher payload.',
-      )
-      check(
-        small(t.speed, 25) && t.speed >= 1 && small(t.cooldown, 10) && t.cooldown >= 0.2,
-        'Check launcher settings.',
-      )
-      if (t.ammo != null) {
-        check(
-          !t.ammo.labels?.some((t) => t.word === 'launcher'),
-          'Choose ammunition without another launcher.',
-        )
-        validateAmmo(t.ammo)
-      }
-    }
   }
 }
 export function filterFolds(d, keep) {

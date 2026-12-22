@@ -15,16 +15,16 @@ try {
     [680, 620],
   ])
   await p.screenshot({ path: 'qa/hex.png' })
-  assert.equal(await p.locator('.foldRow').count(), 2)
+  assert.equal(Number(await p.textContent('.steps [data-cmd=folds] small')), 2)
   await draw(p, 'erase', [
     [245, 290],
     [755, 290],
   ])
-  assert.equal(await p.locator('.foldRow').count(), 0)
+  assert.equal(Number(await p.textContent('.steps [data-cmd=folds] small')), 0)
   await p.keyboard.press('Control+z')
-  assert.equal(await p.locator('.foldRow').count(), 2)
+  assert.equal(Number(await p.textContent('.steps [data-cmd=folds] small')), 2)
   await p.click('[data-cmd=eraseAll]')
-  assert.equal(await p.locator('.foldRow').count(), 0)
+  assert.equal(Number(await p.textContent('.steps [data-cmd=folds] small')), 0)
   await p.click('[data-cmd=undo]')
   await p.click('.steps [data-cmd=folds]')
   await p.click('#foldDetails')

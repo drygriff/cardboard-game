@@ -1,15 +1,15 @@
 import { compile } from './pattern.js'
 import { examples, walker } from './examples.js'
 import { sword, basketball, hoop, soccerGoal } from './playthings.js'
-import { examplesForDescription } from './describe.js'
+import { describe, examplesForDescription } from './describe.js'
 import { withIdle } from './motion.js'
 
 // Local identities and folder membership never travel with an object to the table.
-const key = 'cardboard.designs'
+export const libraryKey = 'cardboard.designs'
 const newId = () => crypto.getRandomValues(new Uint32Array(4)).join('-')
 const format = 'BoardSlop library'
 export function readLibrary(storage) {
-  const data = JSON.parse(storage.getItem(key) ?? '[]')
+  const data = JSON.parse(storage.getItem(libraryKey) ?? '[]')
   // Upgrade lazily. Reading the library never overwrites old saves.
   if (Array.isArray(data))
     return {
@@ -23,7 +23,7 @@ export function readLibrary(storage) {
 }
 export function writeLibrary(storage, library) {
   try {
-    storage.setItem(key, JSON.stringify(library))
+    storage.setItem(libraryKey, JSON.stringify(library))
   } catch {
     throw Error('Could not write to browser storage. Export your sheet or free up space and retry.')
   }
@@ -97,9 +97,40 @@ export function builtins() {
   const table = examples().map(([design]) => ({ design }))
   return [
     ...table.slice(0, 1),
-    ...['person', 'dog'].map((example) => ({ example, design: examplesForDescription(example) })),
-    { example: 'skitter', design: walker() },
+    ...['person', 'dog'].map((answer) => ({ answer, design: examplesForDescription(answer) })),
+    { startClip: 1, design: walker() },
     ...[sword, basketball, hoop, () => basketball(true), soccerGoal].map((make) => ({ design: make() })),
     ...table.slice(1),
   ].map((entry) => ({ ...entry, builtin: true }))
+}
+
+// Keep the editor's pattern raw. Resolve each built-in answer once, even
+// when filtering an active payload or placing several copies. Skip saves.
+const resolved = new WeakMap()
+export function playable(entry) {
+  if (!entry.builtin || !entry.answer) return entry.design
+  if (!resolved.has(entry)) resolved.set(entry, describe(entry.design, entry.answer))
+  return resolved.get(entry)
+}
+export const playCopy = (entry) => structuredClone(playable(entry))
+
+export const collections = { all: 'All designs', mine: 'My designs', builtins: 'Built-in' }
+export const sourceName = ({ builtin, folder }) =>
+  builtin ? collections.builtins : folder || collections.mine
+
+export function matching(entries, query, scope = 'all') {
+  const text = query.trim().toLowerCase()
+  return entries.filter(({ design: d, folder, builtin, answer }) => {
+    if (
+      (scope === 'builtins' && !builtin) ||
+      (scope === 'mine' && builtin) ||
+      (scope.startsWith('folder:') && folder !== scope.slice(7))
+    )
+      return false
+    if (!text) return true
+    return [d.name, d.description?.text ?? answer, folder, ...(d.labels ?? []).map((t) => t.word)]
+      .join(' ')
+      .toLowerCase()
+      .includes(text)
+  })
 }
